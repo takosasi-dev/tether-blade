@@ -26,7 +26,8 @@ func add_whiff(from: Vector2, dir: Vector2) -> void:
 func add_cut(e: Dictionary, kind: String) -> void:
 	var dir: Vector2 = e["dir"]
 	cut_lines.append({"pos": e["pos"], "dir": dir if dir.length() > 0.5 else Vector2.RIGHT, "left": B.CUT_LINE_SECONDS})
-	dying.append({"id": e["enemy"], "kind": kind, "pos": e["pos"]})
+	if kind != "":  # ボスを削った時は斬り線だけ
+		dying.append({"id": e["enemy"], "kind": kind, "pos": e["pos"]})
 
 
 func advance(dt: float) -> void:
@@ -77,12 +78,14 @@ func _draw() -> void:
 		draw_rect(Rect2(g.x - B.GOAL_W / 2, g.y - B.GOAL_H, B.GOAL_W, B.GOAL_H), Color(gc, 0.25))
 		draw_rect(Rect2(g.x - B.GOAL_W / 2, g.y - B.GOAL_H, B.GOAL_W, B.GOAL_H), gc, false, 4.0)
 	var pos: Vector2 = snap["player"]["pos"]
-	for a: Dictionary in course["anchors"]:
+	for a: Dictionary in snap["anchors"]:
 		draw_circle(a["pos"], B.ANCHOR_PX, Color(Kit.ANCHOR))
 		if snap["aim_target"] != null and a["id"] == snap["aim_target"] and not snap["rope"]["attached"]:
 			draw_arc(a["pos"], B.AIM_RING_PX, 0.0, TAU, 32, Color(Kit.ANCHOR_RING), 3.0)
 		if a["id"] == snap["rope"]["anchor_id"]:
 			draw_line(a["pos"], hand_point(pos, a["pos"]), Color(Kit.ROPE), 3.0)
+	if snap.get("boss") != null:
+		_draw_boss(snap["boss"], B.BOSS_ID in flash_ids)
 	for e: Dictionary in snap.get("enemies", []):
 		_draw_enemy(e, pos, e["id"] in flash_ids)
 	for d: Dictionary in dying:
@@ -154,6 +157,41 @@ func _draw_enemy(e: Dictionary, me: Vector2, white: bool) -> void:
 				for i in 12:
 					var d := Vector2.RIGHT.rotated(TAU * i / 12.0)
 					draw_line(p + d * s["w"] / 2, p + d * s["spike_r"], hit, 4.0)
+
+
+## ボス(形だけ。絵は Phase 5): 体の箱・体の杭への柱・弱点(開いている間は光る)・予兆(扇の線・柱の枠)・柱。
+func _draw_boss(bs: Dictionary, white: bool) -> void:
+	var c: Dictionary = B.BOSS[bs["kind"]]
+	kinds_drawn["%s:%s" % [bs["kind"], bs["state"]]] = true
+	var p: Vector2 = bs["pos"]
+	var blink := sin(_clock * 30.0) > 0.0
+	var tele := Color(Kit.TELEGRAPH)
+	if bs["state"] == "down":
+		return
+	var r := Rect2(p - Vector2(c["w"], c["h"]) / 2, Vector2(c["w"], c["h"]))
+	var col := Color(Kit.FLASH) if white else Color(Kit.BOSS_BODY)
+	if bs["state"] == "tele" and blink and not white:
+		col = col.lerp(tele, 0.5)
+	if bs["state"] == "stagger" and blink:
+		col = col.lerp(Color(Kit.FLASH), 0.4)
+	draw_rect(r, col)
+	draw_rect(r, Color(Kit.BOSS_LINE), false, 3.0)
+	for off: Array in c["anchors"]:
+		draw_line(p + Vector2(off[0], 0), p + Vector2(off[0], off[1]), Color(Kit.BOSS_LINE), 6.0)
+	var core: Vector2 = bs["core"]
+	draw_circle(core, c["core_r"], Color(Kit.CORE_OPEN) if bs["core_open"] else Color(Kit.CORE_SHUT))
+	draw_arc(core, c["core_r"], 0.0, TAU, 32, Color(Kit.BOSS_LINE), 3.0)
+	if bs["attack"] == "fan" and bs["state"] == "tele":
+		var n: int = c["fan_count"]
+		for i in n:
+			var a := deg_to_rad(c["fan_spread_deg"]) * (i - (n - 1) / 2.0) / maxf(1.0, (n - 1) / 2.0)
+			draw_line(core, core + bs["aim"].rotated(a) * 220.0, Color(tele, 0.8 if blink else 0.35), 2.0)
+	elif bs["attack"] == "beam":
+		var beam := Rect2(core.x - c["beam_w"] / 2.0, core.y, c["beam_w"], float(course["height"]) - core.y)
+		if bs["state"] == "tele":
+			draw_rect(beam, Color(tele, 0.9 if blink else 0.3), false, 4.0)
+		elif bs["state"] == "attack":
+			draw_rect(beam, Color(Kit.ATTACK, 0.7))
 
 
 func _draw_body(kind: String, p: Vector2, c: Color) -> void:

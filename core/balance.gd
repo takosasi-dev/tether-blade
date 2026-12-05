@@ -21,9 +21,11 @@ const TUNING := {
 	"ROPE_MIN": 80.0,  # 巻ける下限の長さ(px)
 	"TETHER_RANGE": 520.0,  # 刺せる距離(px)。伸ばす(reel_out)の上限もこれ
 	"AIM_CONE_DEG": 25.0,  # 狙いの補助の角度(度)
-	"TIER_SPEED_2": 900.0,  # 段 2 になる速さ(px/秒)
+	# 段 2 になる速さ。§9.9 の 900 から下げた(2026-12-05 の決定、Phase 2 の担当のおすすめ): 900 では段 2 の幅(900〜1000)が狭く、
+	# bot では段 2 の tick が部屋ごとに 5〜12 しか無かった。700 では走って跳んだ瞬間(約 738 px/秒)で段 2 になる(test_motion が見る)
+	"TIER_SPEED_2": 700.0,
 	# 段 3 になる速さ。§9.9 の 1500 から下げた(2026-12-05 の決定): 漕ぐ bot の速さの最大は 部屋 2 で 1079・部屋 3 で 1466 px/秒で、
-	# 1500 では既定の値で段 3 に届かなかった。部屋 2・3 の両方で届くよう 1079 より下で、段 2(900)と 100 離した
+	# 1500 では既定の値で段 3 に届かなかった。部屋 2・3 の両方で届くよう 1079 より下にした
 	"TIER_SPEED_3": 1000.0,
 	"TIER_DECAY_TICKS": 30.0,  # 地面にいる tick がこれを超えると段 1 に戻る
 	"MAX_SPEED": 2600.0,  # 速さの上限(px/秒)
@@ -148,6 +150,25 @@ const ENEMY := {
 	"brute": {"hard": 3, "w": 72.0, "h": 100.0},  # 見える所に自分が来たら、向きを決めて予兆 → 突進(体が攻撃)→ 休む
 	"spiker": {"hard": 2, "w": 40.0, "h": 40.0},  # 杭のそばに浮いて揺れる。休み → 予兆 → 棘を出す(円が攻撃)をくり返す
 }
+# コースの json の敵に "still": true があれば、その敵は動かず攻撃しない(§1 の区間 3「敵は動かない」)
+
+# ボス(§9.6・FR-12。Q-5 の「おすすめで作る」で担当が決めた案。依頼者が後で変えられるよう、決まりは全部ここ)。
+# boss_1「浮き砦」: 区域 1 の宙をゆっくり 8 の字に漂う砦。上の左右に杭が 2 本(体と一緒に動く)、下に弱点(核)。
+# 核に段 3(hard)で触れると体力 −1・ひるむ(stagger の間は止まって攻撃しない)・核が閉じる(stagger + core_shut)。段が足りないと跳ね返す。
+# 攻撃は交互に 2 つ: fan = 核から自分へ向けた弾の扇(弾は斬るボタンで消える。扇の間も動く)、beam = 核から真下への柱(予兆と柱の間は止まる)。
+# 体力が angry_hp 以下になると、動きが angry_speed 倍・休みが rest_angry に。体の箱(w・h)は絵だけで、当たりは無い(前を通り抜けられる)。
+const BOSS_ID := 1000  # 出来事の enemy に入れるボスの番号(コースの敵の id はこれと重ならない)
+const BOSS := {
+	"boss_1": {"hp": 3, "hard": 3, "w": 280.0, "h": 150.0,
+		"anchors": [[-150.0, -100.0], [150.0, -100.0]],  # 体の杭(体の真ん中から)
+		"core": [0.0, 110.0], "core_r": 34.0,  # 弱点
+		"amp_x": 420.0, "amp_y": 50.0, "period_x": 720.0, "period_y": 300.0,  # 家のまわりを漂う幅と周期(tick)
+		"angry_hp": 1, "angry_speed": 1.6,
+		"first_rest": 240, "rest": 150, "rest_angry": 90,
+		"fan_tele": 60, "fan_ticks": 20, "fan_count": 5, "fan_spread_deg": 40.0, "fan_speed": 380.0, "fan_life": 480,
+		"beam_tele": 72, "beam_ticks": 60, "beam_w": 90.0,
+		"stagger": 120, "core_shut": 60},
+}
 const GOAL_W := 80.0  # ゴールの当たりの箱(足元の点から上へ)
 const GOAL_H := 200.0
 
@@ -174,8 +195,16 @@ const CUT_LINE_PX := 120.0  # 斬り線の長さ(FR-9)
 const CUT_LINE_SECONDS := 0.25  # 斬り線が消えるまで
 const SLASH_ARC_DEG := 120.0  # 斬るボタンの弧の開き(絵だけ。当たりは体の前の箱)
 const HURT_BLINK_MS := 80  # 無敵の間の点滅の間隔
-# 手応え(共通 §4)。揺れは 0・半分・普通(起動引数 --shake=0|half|full)、白い光は --no-flash で切る
+# 手応え(共通 §4)。揺れは 0・半分・普通、白い光は入り切り(設定の画面、FR-22)
 const SHAKE_LEVELS := {"0": 0.0, "half": 0.5, "full": 1.0}
+const SHAKE_ORDER := ["full", "half", "0"]  # 設定の画面で押すたびにこの順に替わる
+
+# 区域と保存・設定(§3・§9.10・FR-22)
+const AREAS := 4  # 区域の数(§3)。区域 2〜4 は Phase 4
+const DEFAULT_SFX := 0.8  # 効果音の音量 0〜1
+const SFX_STEP := 0.1
+const DEFAULT_CAMERA := 1.0  # カメラの引きの強さ 0〜1(調整値 CAMERA_ZOOM_STRENGTH を上書きする)
+const CAMERA_STEP := 0.1
 const SHAKE_MS := 160.0  # 揺れが消えるまで
 const SHAKE_CUT := 4.0  # 斬った時の揺れ(px)
 const SHAKE_CUT_T3 := 7.0  # 段 3 で斬った時
@@ -190,4 +219,7 @@ const AIM_STICK_MIN := 0.3  # スティックをこれ以上倒したら狙い�
 const PAD_SWITCH := 0.5  # スティックをこれ以上倒したら、狙いをマウスからゲームパッドへ切り替える
 const MOUSE_SWITCH_PX := 2.0  # マウスがこれ以上動いたら、狙いをマウスへ戻す
 
-const SMOKE_MAX_TICKS := 3000  # --smoke の 1 回の流し(部屋 1 つ)の長さの上限(25 秒)
+const SMOKE_MAX_TICKS := 3000  # --smoke の 1 回の流し(開発の部屋 1 つ)の長さの上限(25 秒)
+const SMOKE_STEPS_PER_FRAME := 400  # --smoke で bot がコースを遊ぶ時、1 フレームに回す step の数(実時間を待たない)
+const SMOKE_WAIT_SECONDS := 30.0  # --smoke で画面が替わるのを待つ上限
+const CLEAR_HOLD_SECONDS := 1.2  # コースが済んでから結果の画面へ移るまで(「ゴール」を見せる)

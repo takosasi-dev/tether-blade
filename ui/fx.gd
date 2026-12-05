@@ -20,6 +20,9 @@ func on_event(e: Dictionary, now: int) -> void:
 		"bounce_off":
 			_flash(int(e["enemy"]), now)
 			_shake(B.SHAKE_BOUNCE, now)
+		"boss_hit", "boss_down":
+			_flash(B.BOSS_ID, now)
+			_shake(B.SHAKE_CUT_T3, now)
 		"hurt":
 			_shake(B.SHAKE_HURT, now)
 

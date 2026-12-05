@@ -1,0 +1,6 @@
+{ "version": 1, "id": "1-B", "width": 2560, "height": 1080,
+  "solids": [[0, 960, 2560, 120], [0, 0, 40, 1080], [2520, 0, 40, 1080]],
+  "anchors": [{"id": 1, "pos": [500, 330]}, {"id": 2, "pos": [1000, 240]}, {"id": 3, "pos": [1560, 240]}, {"id": 4, "pos": [2060, 330]}],
+  "enemies": [], "pits": [], "checkpoints": [[200, 960]], "goal": null,
+  "boss": {"kind": "boss_1", "pos": [1280, 500], "anchor_ids": [101, 102]},
+  "grade": {"s_ticks": 2400, "a_ticks": 4800, "s_cuts": 0} }

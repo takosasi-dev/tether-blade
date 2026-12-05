@@ -33,10 +33,9 @@ func test_bundled_rooms_pass() -> bool:
 		var r := Store.load_path(path, false, 0.0)
 		eq(r["errors"], [], path)
 		ok(not r["course"].is_empty(), "%s を読めた" % path)
-	# 杭から杭の見積は、杭 1 本の部屋 1 と、間の遠い部屋 4 を除いて通る
-	for n in [2, 3, 5]:
+	# 杭から杭の見積は、杭 1 本の部屋 1 を除いて通る(部屋 4 は杭どうしは近いが、ぶら下がった所からは遠い。test_world が見る)
+	for n in [2, 3, 4, 5]:
 		eq(Store.load_path(Store.ROOMS[n - 1], true, B.TUNING["TETHER_RANGE"])["errors"], [], "部屋 %d の杭の間" % n)
-	ok(not Store.load_path(Store.ROOMS[3], true, B.TUNING["TETHER_RANGE"])["errors"].is_empty(), "部屋 4 は杭の間が刺せる距離より遠い")
 	return true
 
 
@@ -46,7 +45,7 @@ func test_good_fixture_passes() -> bool:
 	eq(c["start"], Vector2(300, 1320), "スタートは最初のチェックポイント")
 	eq(c["solids"][0], Rect2(0, 1320, 2000, 120), "壁は Rect2")
 	eq(c["anchors"][1], {"id": 2, "pos": Vector2(1000, 800)}, "杭は {id, pos}")
-	eq(c["enemies"][0], {"id": 1, "kind": "grunt", "pos": Vector2(800, 1280)}, "敵は {id, kind, pos}")
+	eq(c["enemies"][0], {"id": 1, "kind": "grunt", "pos": Vector2(800, 1280), "still": false}, "敵は {id, kind, pos, still}")
 	eq(c["pits"][0], Rect2(1500, 1340, 100, 80), "穴は Rect2")
 	eq(c["checkpoints"], [Vector2(300, 1320), Vector2(1200, 1320)], "チェックポイント")
 	eq([c["goal"], c["grade"]["s_cuts"]], [Vector2(1900, 1320), 1], "ゴールと評価")
@@ -57,7 +56,10 @@ func test_broken_fixtures_fail() -> bool:
 	var cases := {
 		"重なる id": func(d: Dictionary) -> void: d["anchors"][1]["id"] = 1,
 		"床の上でないチェックポイント": func(d: Dictionary) -> void: d["checkpoints"] = [[300, 1300]],
-		"届かない杭": func(d: Dictionary) -> void: d["anchors"][1]["pos"] = [1600, 800],
+		"穴の上の届かない杭": func(d: Dictionary) -> void:
+			d["solids"] = [[0, 1320, 500, 120], [1800, 1320, 200, 120]]
+			d["checkpoints"] = [[300, 1320]]
+			d["anchors"][1]["pos"] = [1600, 800],
 		"部屋の外の杭": func(d: Dictionary) -> void: d["anchors"][0]["pos"] = [-10, 800],
 		"壁の中の杭": func(d: Dictionary) -> void: d["anchors"][0]["pos"] = [600, 1330],
 		"高すぎる部屋": func(d: Dictionary) -> void: d["height"] = 2000,

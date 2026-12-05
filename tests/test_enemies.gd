@@ -153,7 +153,7 @@ func test_flyer_boosts_speed() -> bool:
 
 func test_guard_bounces_at_tier1_once_and_keeps_hp() -> bool:
 	var w := _world([["guard", Vector2(560, 500)]], Vector2(400, 500 + B.PLAYER_H / 2))
-	var evs := _fly_into(w, Vector2(700, 0), 40)
+	var evs := _fly_into(w, Vector2(B.TUNING["TIER_SPEED_2"] - 100.0, 0), 40)
 	eq(_types(evs).count("bounce_off"), 1, "触れ始めの 1 回だけ跳ね返す")
 	ok(not "cut" in _types(evs), "段 1 では斬れない")
 	eq(w.hp, int(B.TUNING["PLAYER_HP"]), "体力は減らない(D-5)")
@@ -164,12 +164,12 @@ func test_guard_bounces_at_tier1_once_and_keeps_hp() -> bool:
 func test_guard_bounce_speed() -> bool:
 	var w := _world([["guard", Vector2(560, 500)]], Vector2(400, 500 + B.PLAYER_H / 2))
 	for i in 60:
-		w.mover.vel = Vector2(700, 0)
+		w.mover.vel = Vector2(B.TUNING["TIER_SPEED_2"] - 100.0, 0)
 		w.step(_inp())
 		if "bounce_off" in _types(w.events()):
 			break
 	ok(w.mover.vel.x < 0.0, "押し返された: %s" % w.mover.vel)
-	var want := maxf(700.0 * B.TUNING["BOUNCE_SPEED_KEEP"], B.TUNING["BOUNCE_MIN_SPEED"])
+	var want := maxf((B.TUNING["TIER_SPEED_2"] - 100.0) * B.TUNING["BOUNCE_SPEED_KEEP"], B.TUNING["BOUNCE_MIN_SPEED"])
 	ok(absf(w.mover.vel.length() - want) < 25.0, "速さは BOUNCE_SPEED_KEEP 倍(下限 BOUNCE_MIN_SPEED): %s" % w.mover.vel.length())
 	return true
 

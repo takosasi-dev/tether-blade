@@ -1,5 +1,5 @@
 # 1 コース(部屋)の全状態と step()(§9.2)。動きは mover.gd、敵の動きは enemy_kinds.gd、斬り・跳ね返しは cut.gd に任せ、
-# ここは tick・ヒットストップ(止めの間の押しは貯める)・体力と無敵・弾・チェックポイント・落下・ゴールと評価・出来事を持つ。
+# ここは tick・ヒットストップ(止めの間の押しは貯める)・体力と無敵・弾・チェックポイント・落下・ゴールと評価・ボス(boss.gd)・出来事を持つ。
 # 口: World.new(course, seed)・step(input)・snapshot()・events()(前に呼んでからの出来事を出して空にする)・state()・set_tuning(dict)。
 extends RefCounted
 
@@ -9,12 +9,15 @@ const Mover := preload("res://core/mover.gd")
 const Kinds := preload("res://core/enemy_kinds.gd")
 const Cut := preload("res://core/cut.gd")
 const Grade := preload("res://core/grade.gd")
+const Boss := preload("res://core/boss.gd")
 
 const BUTTONS := ["jump", "tether", "slash"]
 
 var course: Dictionary
 var tuning: Dictionary = B.TUNING.duplicate()
 var mover: Mover = Mover.new()
+var anchors: Array = []  # 今の tick の杭 [{id, pos}](固定の杭 + ボスの体の杭。毎 tick 新しい配列にする)
+var boss: Boss = null  # ボスのコースだけ
 var enemies: Array = []  # [Kinds.Enemy]
 var bullets: Array = []  # [{pos, vel, life}]
 var tick := 0
@@ -47,7 +50,14 @@ func _init(course_data: Dictionary, seed_value: int) -> void:
 	mover.reset_at(course["start"])
 	hp = int(tuning["PLAYER_HP"])
 	for e: Dictionary in course.get("enemies", []):
-		enemies.append(Kinds.make(e["id"], e["kind"], e["pos"], tuning))
+		enemies.append(Kinds.make(e["id"], e["kind"], e["pos"], tuning, bool(e.get("still", false))))
+	if course.get("boss") != null:
+		boss = Boss.new(course["boss"])
+	_rebuild_anchors()
+
+
+func _rebuild_anchors() -> void:
+	anchors = course["anchors"] + (boss.anchors() if boss != null else [])
 
 
 ## 調整画面から(D-9)。知らない名前は無視する。
@@ -81,7 +91,10 @@ func step(input: Dictionary) -> void:
 	invuln = maxi(0, invuln - 1)
 	slash_cool = maxi(0, slash_cool - 1)
 	slash_left = maxi(0, slash_left - 1)
-	mover.step(inp, t, course["anchors"], course["solids"], _events)
+	if boss != null:  # ボスを先に動かし、糸の拘束は今の杭の位置で(§10)
+		boss.step(mover.box(), t, bullets, _events)
+		_rebuild_anchors()
+	mover.step(inp, t, anchors, course["solids"], _events)
 	if mover.grounded:
 		ground_ticks += 1
 	if slash_pressed and slash_cool == 0:
@@ -101,6 +114,12 @@ func step(input: Dictionary) -> void:
 		var r := Cut.slash(mover, enemies, bullets, t, _events)
 		stop = maxi(stop, r["hitstop"])
 		bullets = r["bullets"]
+	if boss != null and boss.alive():
+		stop = maxi(stop, boss.touch(mover, t, _events))
+		if not boss.alive():
+			if mover.anchor_id in boss.anchor_ids:  # 倒れたら体の杭は消える。刺さっていたら糸を切る
+				mover.cut_rope(_events)
+			_rebuild_anchors()
 	cuts += _events.slice(before).filter(func(ev: Dictionary) -> bool: return ev["type"] == "cut").size()
 	hitstop_left = maxi(hitstop_left, stop)  # 同じ tick に何体斬っても、長い方 1 回(§10)
 	_hurts()
@@ -113,6 +132,7 @@ func _hurts() -> void:
 		return
 	var me := mover.box()
 	var hit := enemies.any(func(e: Kinds.Enemy) -> bool: return Kinds.attack_hits(e, me, tuning))
+	hit = hit or (boss != null and boss.attack_hits(me, course["height"]))
 	var kept: Array = []
 	for b: Dictionary in bullets:
 		if Kinds.bullet_hits(b, me, tuning):
@@ -141,7 +161,8 @@ func _progress() -> void:
 		_events.append({"type": "checkpoint", "index": checkpoint})
 	var me := mover.box()
 	var g: Vector2 = course["goal"]
-	if me.intersects(Rect2(g.x - B.GOAL_W / 2, g.y - B.GOAL_H, B.GOAL_W, B.GOAL_H)):
+	var boss_down := boss != null and not boss.alive()
+	if boss_down or me.intersects(Rect2(g.x - B.GOAL_W / 2, g.y - B.GOAL_H, B.GOAL_W, B.GOAL_H)):  # ボスのコースは倒したらゴール
 		_state = "clear"
 		result = {"grade": Grade.grade(tick, cuts, course["grade"]), "ticks": tick, "cuts": cuts, "ground_ticks": ground_ticks}
 		_events.append({"type": "course_clear", "grade": result["grade"], "ticks": tick, "cuts": cuts, "ground_ticks": ground_ticks})
@@ -173,7 +194,8 @@ func snapshot() -> Dictionary:
 			"grounded": m.grounded, "air_ticks": m.air_ticks, "invuln": invuln, "slash": slash_left},
 		"rope": {"attached": m.anchor_id >= 0, "anchor_id": m.anchor_id, "length": m.rope_length},
 		"aim_target": m.aim_target if m.aim_target >= 0 else null,
-		"anchors": course["anchors"],
+		"anchors": anchors,
+		"boss": boss.snap() if boss != null else null,
 		"enemies": foes,
 		"bullets": bullets.map(func(b: Dictionary) -> Vector2: return b["pos"]),
 		"checkpoint": checkpoint,

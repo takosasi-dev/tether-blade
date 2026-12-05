@@ -64,42 +64,115 @@ func test_same_inputs_same_snapshots() -> bool:
 
 
 func test_bot_chains_every_room() -> bool:
-	for n in [1, 2, 3, 4, 5]:
-		var r := _play(n, n == 4)  # 部屋 4 は巻く bot(漕ぐだけでは届かない)
+	for n in [1, 2, 3, 5]:  # 部屋 4 は縦の穴なので bot(左から右へつなぐ)ではなく、下の入力の列で確かめる
+		var r := _play(n)
 		eq(r["attached"], _ids(n), "部屋 %d で杭を順に全部つないだ" % n)
 	return true
 
 
-func test_room4_needs_reel() -> bool:
-	# 2026-12-05 の決定: 部屋 4 は漕ぐだけでは届かず、巻けば届く。「届く」は糸が外れてから次に刺すまで地面に付かないこと
-	var pump := _play(4)
-	eq(pump["attached"], [_ids(4)[0]], "漕ぐ bot は 1 本目から先へ届かない(低い杭で床を引きずる)")
-	var reel := _play(4, true)
-	eq(reel["attached"], _ids(4), "巻く bot は 3 本とも刺す")
-	eq(reel["ground_free"], 0, "巻く bot は杭から杭へ地面に付かずに渡る")
+func _in(mx := 0.0, my := 0.0, aim := Vector2.ZERO, jump := false, tether := false) -> Dictionary:
+	return {"move_x": mx, "move_y": my, "aim_dir": aim, "jump": jump, "tether": tether}
+
+
+func _anchor(w: World, id: int) -> Vector2:
+	for a: Dictionary in w.course["anchors"]:
+		if a["id"] == id:
+			return a["pos"]
+	return Vector2.INF
+
+
+## 部屋 4 の床の x に立ち、跳んで頂点で杭 1 に刺す。
+func _r4_hang(w: World, x: float) -> void:
+	w.mover.reset_at(Vector2(x, 1320.0))
+	for i in 30:
+		w.step(_in())
+	w.step(_in(0, 0, Vector2.ZERO, true))
+	for i in 200:
+		if w.mover.vel.y >= 0.0:
+			break
+		w.step(_in(0, 0, Vector2.ZERO, true))
+	w.step(_in(0, 0, (_anchor(w, 1) - w.mover.pos).normalized(), false, true))
+
+
+func test_room4_next_anchor_out_of_range_without_reel() -> bool:
+	# 2026-12-05 の決定: 部屋 4 は「巻いて杭へ近づかないと次の杭が射程に入らない」。縦の穴の壁で振り幅が縛られ、漕いでも高く上がれない。
+	# 床の 3 か所から刺し、漕ぎ方 6 通りで 1500 tick: 杭 2 との距離はいつも刺せる距離より遠く、杭 2 を狙っても選ばれない
+	var t: Dictionary = B.TUNING
+	var patterns := [
+		func(_i: int, v: Vector2) -> float: return 1.0,
+		func(_i: int, v: Vector2) -> float: return -1.0,
+		func(_i: int, v: Vector2) -> float: return signf(v.x) if absf(v.x) > 30.0 else 1.0,
+		func(_i: int, v: Vector2) -> float: return -signf(v.x) if absf(v.x) > 30.0 else 1.0,
+		func(i: int, _v: Vector2) -> float: return 1.0 if (i / 37) % 2 == 0 else -1.0,
+		func(i: int, _v: Vector2) -> float: return 1.0 if (i / 61) % 2 == 0 else -1.0,
+	]
+	for x: float in [1220.0, 1300.0, 1380.0]:
+		for p: Callable in patterns:
+			var w := World.new(Store.load_room(4), 1)
+			_r4_hang(w, x)
+			ok(w.mover.anchor_id == 1, "x=%d から杭 1 に刺さった" % x)
+			var nearest := INF
+			var picked := false
+			for i in 1500:
+				var a2 := _anchor(w, 2)
+				w.step(_in(p.call(i, w.mover.vel), 0.0, (a2 - w.mover.pos).normalized(), false, true))
+				nearest = minf(nearest, w.mover.pos.distance_to(a2))
+				picked = picked or w.mover.aim_target == 2
+			ok(nearest > t["TETHER_RANGE"] and not picked, "x=%d: 巻かずに杭 2 へ %d px まで近づいた(選ばれた %s)" % [x, nearest, picked])
 	return true
 
 
-func test_room4_drags_unless_reeled() -> bool:
-	# bot の離し方に頼らない形: 部屋 4 の杭 1 に床から刺すと、漕いでもほとんど地面のまま。W を押せば浮いて振れる
-	for reel in [false, true]:
-		var w := World.new(Store.load_room(4), 1)
-		var a: Vector2 = w.course["anchors"][0]["pos"]
-		w.mover.reset_at(Vector2(a.x - 250.0, 1320.0))
-		for i in 10:
-			w.step({"move_x": 0.0, "move_y": 0.0, "aim_dir": Vector2.ZERO, "jump": false, "tether": false})
-		w.step({"move_x": 0.0, "move_y": 0.0, "aim_dir": (a - w.mover.pos).normalized(), "jump": false, "tether": true})
-		ok(w.mover.anchor_id == 1, "床から杭 1 に刺さった")
-		var air := 0
-		for i in 360:
-			var mx := signf(w.mover.vel.x) if absf(w.mover.vel.x) > 30.0 else 1.0
-			w.step({"move_x": mx, "move_y": -1.0 if reel and i < 120 else 0.0, "aim_dir": Vector2.ZERO, "jump": false, "tether": true})
-			if not w.mover.grounded:
-				air += 1
-		if reel:
-			ok(air > 300, "巻くと床から浮いて振れる: 空中 %d tick" % air)
-		else:
-			ok(air < 150, "巻かないと床を引きずる(漕ぐと少し浮くだけ): 空中 %d tick" % air)
+func test_room4_reel_climbs_to_goal() -> bool:
+	# 巻けば届く: スタートから歩いて跳んで杭 1 → 巻き切って杭 2 → 巻き切って杭 3 → 巻いて漕いで右の台へ離す → ゴール
+	var w := World.new(Store.load_room(4), 1)
+	var seen: Array = []
+	for i in 300:
+		if w.mover.pos.x >= 1280.0:
+			break
+		w.step(_in(1.0))
+	for i in 60:
+		w.step(_in())
+	_r4_hang(w, w.mover.pos.x)
+	eq(w.mover.anchor_id, 1, "杭 1 に刺さった")
+	for next in [2, 3]:
+		for i in 400:
+			if w.mover.rope_length <= w.tuning["ROPE_MIN"] + 0.5:
+				break
+			w.step(_in(0.0, -1.0, Vector2.ZERO, false, true))
+		ok(w.mover.pos.distance_to(_anchor(w, next)) <= w.tuning["TETHER_RANGE"], "巻き切ると杭 %d が届く" % next)
+		w.step(_in())
+		w.step(_in(0.0, 0.0, (_anchor(w, next) - w.mover.pos).normalized(), false, true))
+		eq(w.mover.anchor_id, next, "杭 %d に刺し直した" % next)
+	for i in 400:
+		if w.mover.rope_length <= w.tuning["ROPE_MIN"] + 0.5:
+			break
+		w.step(_in(0.0, -1.0, Vector2.ZERO, false, true))
+	var a3 := _anchor(w, 3)
+	var released := false
+	for i in 2400:
+		if w.state() == "clear":
+			break
+		var v := w.mover.vel
+		if not released and v.x > 0.0 and v.y < 0.0 and w.mover.pos.x > a3.x + 40.0:
+			released = true
+		var mx := 1.0 if released else (signf(v.x) if absf(v.x) > 30.0 else 1.0)
+		w.step(_in(mx, 0.0, Vector2.ZERO, false, not released))
+		for e: Dictionary in w.events():
+			seen.append(e["type"])
+	eq(w.state(), "clear", "ゴールに着いた(pos %s)" % w.mover.pos)
+	ok(not "fall" in seen, "落ちていない")
+	return true
+
+
+func test_running_jump_is_tier2() -> bool:
+	# 段 2 = 700 px/秒(2026-12-05 の決定)では、平らな床を走って跳んだ瞬間に段 2 になる(走る 320・跳ぶ 680 → 約 738)。
+	# 硬さ 2 の guard は走って跳べば斬れる。1-1 の区間 4(硬い敵)は硬さ 3 を使う
+	var w := World.new(Store.load_room(1), 1)
+	for i in 120:
+		w.step(_in(1.0))
+	w.events()
+	w.step(_in(1.0, 0.0, Vector2.ZERO, true))
+	eq(w.mover.tier, 2, "走って跳ぶと段 2(速さ %d)" % w.mover.vel.length())
 	return true
 
 

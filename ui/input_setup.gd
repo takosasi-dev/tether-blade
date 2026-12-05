@@ -1,11 +1,24 @@
 # 入力の動作名(§9.1)を、起動時に InputMap へ登録する。キーボード+マウスとゲームパッドの両方。
 # 狙いのマウスの位置は動作にせず、ui が自分からの向きに直す(§9.1)。右スティックは aim_* の動作。
-# 一時停止(pause)は Phase 3 以降(FR-21)なので、まだ登録しない。部屋を選ぶ 1〜9・0・- は開発の部屋選び(区域選択は Phase 3)。
+# keymap(保存のキーの割り当て、動作 → physical_keycode)があれば、その動作のキーボードのキーだけ差し替える(マウスとパッドはそのまま)。
+# 1〜9・0・-・Tab は開発の部屋選び、F1 は調整画面(どちらもデバッグの exe だけ、判定は course_view)。
 extends RefCounted
 
 const B := preload("res://core/balance.gd")
 
-static func setup() -> void:
+static func setup(keymap: Dictionary = {}) -> void:
+	_register()
+	for action: String in keymap:
+		if not InputMap.has_action(action):
+			continue
+		for e: InputEvent in InputMap.action_get_events(action):
+			if e is InputEventKey:
+				InputMap.action_erase_event(action, e)
+		InputMap.action_add_event(action, _key(int(keymap[action])))
+
+
+static func _register() -> void:
+	_add("pause", [_key(KEY_ESCAPE), _button(JOY_BUTTON_START)])
 	_add("move_left", [_key(KEY_A), _axis(JOY_AXIS_LEFT_X, -1.0)], B.STICK_DEADZONE)
 	_add("move_right", [_key(KEY_D), _axis(JOY_AXIS_LEFT_X, 1.0)], B.STICK_DEADZONE)
 	_add("reel_in", [_key(KEY_W), _axis(JOY_AXIS_LEFT_Y, -1.0)], B.STICK_DEADZONE)
@@ -31,7 +44,7 @@ static func _add(action: StringName, events: Array, deadzone := 0.5) -> void:
 	for e: InputEvent in events:
 		InputMap.action_add_event(action, e)
 
-static func _key(code: Key) -> InputEvent:
+static func _key(code: int) -> InputEvent:
 	var e := InputEventKey.new()
 	e.physical_keycode = code
 	return e

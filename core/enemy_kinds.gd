@@ -17,6 +17,7 @@ class Enemy:
 	var dir := 1  # 向き(grunt・gunner・brute)
 	var aim := Vector2.RIGHT  # gunner が撃つ向き(予兆の始めに決める)
 	var touching := false  # 前の tick に自分と体が重なっていた(跳ね返しを触れ始めの 1 回にする)
+	var still := false  # 動かず攻撃しない(コースの json の "still"。§1 の区間 3)
 
 	func spec() -> Dictionary:
 		return B.ENEMY[kind]
@@ -36,8 +37,9 @@ static func params(kind: String, t: Dictionary) -> Dictionary:
 	return s
 
 
-static func make(id: int, kind: String, pos: Vector2, t: Dictionary) -> Enemy:
+static func make(id: int, kind: String, pos: Vector2, t: Dictionary, still := false) -> Enemy:
 	var e := Enemy.new()
+	e.still = still
 	e.id = id
 	e.kind = kind
 	e.home = pos
@@ -53,6 +55,8 @@ static func tele_ticks(e: Enemy, t: Dictionary) -> int:
 
 ## 1 tick 進める。me は自分の当たりの箱。予兆を始めたら out に telegraph を足す(画面と試験が見る)。
 static func step(e: Enemy, me: Rect2, t: Dictionary, tick: int, bullets: Array, out: Array) -> void:
+	if e.still:
+		return
 	var s := params(e.kind, t)
 	var to_me := me.get_center() - e.pos
 	match e.kind:

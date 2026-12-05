@@ -170,6 +170,12 @@ func _anchor_pos(anchors: Array) -> Vector2:
 	return pos
 
 
+## 刺さっている杭が消えた時(ボスが倒れた)。
+func cut_rope(out: Array) -> void:
+	if anchor_id >= 0:
+		_detach(out)
+
+
 func _detach(out: Array) -> void:
 	out.append({"type": "detach", "speed": vel.length()})
 	anchor_id = -1

@@ -10,8 +10,7 @@ const Bot := preload("res://tests/bot.gd")
 const CameraRig := preload("res://ui/camera_rig.gd")
 const RoomView := preload("res://ui/room_view.gd")
 const TuningPanel := preload("res://ui/tuning_panel.gd")
-const Main := preload("res://ui/main.gd")
-const MainScene := preload("res://ui/main.tscn")
+const CourseView := preload("res://ui/course_view.gd")
 const Fx := preload("res://ui/fx.gd")
 const S := preload("res://core/strings.gd")
 
@@ -67,11 +66,11 @@ func test_tuning_table_matches_ranges() -> bool:
 func test_gate_blocks_mouse_over_panel_and_typing() -> bool:
 	var inp := {"move_x": 1.0, "move_y": -1.0, "aim_dir": Vector2.RIGHT, "jump": true, "tether": true}
 	inp["slash"] = true
-	eq(Main.gate(inp, false, false), inp, "何も無ければそのまま")
-	eq(Main.gate(inp, true, false)["slash"], false, "調整画面の上では斬らない")
-	var over := Main.gate(inp, true, false)
+	eq(CourseView.gate(inp, false, false), inp, "何も無ければそのまま")
+	eq(CourseView.gate(inp, true, false)["slash"], false, "調整画面の上では斬らない")
+	var over := CourseView.gate(inp, true, false)
 	eq([over["tether"], over["aim_dir"], over["move_x"]], [false, Vector2.ZERO, 1.0], "調整画面の上では刺さない・狙わない")
-	var typing := Main.gate(inp, false, true)
+	var typing := CourseView.gate(inp, false, true)
 	eq([typing["move_x"], typing["move_y"], typing["jump"], typing["tether"]], [0.0, 0.0, false, true], "打っている間はキーで動かない")
 	return true
 
@@ -114,7 +113,7 @@ func test_hand_on_rope_line() -> bool:
 
 
 func test_main_opens_tuning_in_debug_and_applies() -> bool:
-	var main: Node = MainScene.instantiate()
+	var main: Node = CourseView.new()
 	_root().add_child(main)
 	ok(OS.is_debug_build(), "テストはデバッグの版で回る(リリースの閉じ方は exe の smoke で見る)")
 	main.toggle_tuning()
@@ -149,7 +148,7 @@ func test_number_field_releases_focus() -> bool:
 
 func test_no_rotation_when_tethered_on_ground() -> bool:
 	# 地面に立ったまま刺さっている時は、立つ・走るの絵を杭の向きへ回さない。空中で振っている時だけ回す
-	var main: Node = MainScene.instantiate()
+	var main: Node = CourseView.new()
 	_root().add_child(main)
 	var w: World = main.world
 	for i in 20:
@@ -212,7 +211,7 @@ func test_room_names_match_rooms() -> bool:
 
 func test_main_plays_enemy_rooms() -> bool:
 	# 敵の部屋を画面ごと動かす: 走って跳んで斬るボタンを押し、出来事を画面に渡して描く(スクリプトエラーが出ないこと)
-	var main: Node = MainScene.instantiate()
+	var main: Node = CourseView.new()
 	_root().add_child(main)
 	for n in range(Store.TUNING_ROOMS + 1, Store.ROOMS.size() + 1):
 		main.load_room(n)
@@ -234,7 +233,7 @@ func test_main_plays_enemy_rooms() -> bool:
 
 func test_hp_and_enemy_knobs_reach_core() -> bool:
 	# つまみの体力を上げて部屋を読み直すと、始めから満タン(その値)。敵の値のつまみも core に届く
-	var main: Node = MainScene.instantiate()
+	var main: Node = CourseView.new()
 	_root().add_child(main)
 	main.toggle_tuning()
 	main.panel.sliders["PLAYER_HP"].value = 5.0

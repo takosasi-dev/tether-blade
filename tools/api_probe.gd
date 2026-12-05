@@ -1,6 +1,6 @@
 # このプロジェクトで使う Godot の API 名が、この版の ClassDB に実在するかを確かめて印字する(仕様書 §0「推測で書かない」)。
 # 実行: python tools/gd.py run res://tools/api_probe.gd   全部あれば API_OK、無ければ MISSING の行と終了コード 1。
-# 写し元: knock-chain の tools/api_probe.gd(コミット 242bcba)。調べる名前はこのゲームの Phase 0〜2 で使う物。
+# 写し元: knock-chain の tools/api_probe.gd(コミット 242bcba)。調べる名前はこのゲームの Phase 0〜3 で使う物。
 # クラスでない物(String・Vector2 の関数、全体の定数)は _builtins() の中で実際に呼ぶ(無ければこの台本が読めず API_OK が出ない)。
 extends SceneTree
 
@@ -12,26 +12,32 @@ const METHODS := {
 	"JSON": ["parse_string", "stringify"],
 	"RegEx": ["create_from_string", "search_all"],
 	"SceneTree": ["create_timer", "quit"],
-	"OS": ["get_cmdline_user_args", "get_cmdline_args", "is_debug_build"],
 	"CanvasItem": ["draw_line", "draw_rect", "draw_circle", "draw_arc", "draw_colored_polygon", "queue_redraw",
 		"get_global_mouse_position", "get_viewport_rect"],
 	"Control": ["set_anchors_preset", "get_global_rect", "grab_focus", "release_focus", "has_focus", "add_theme_font_size_override", "add_theme_color_override"],
-	"InputMap": ["add_action", "erase_action", "has_action", "action_add_event"],
-	"Input": ["is_action_pressed", "is_action_just_pressed", "get_axis", "get_vector"],
 	"InputEvent": ["is_action_pressed"],
-	"Viewport": ["gui_get_focus_owner", "gui_release_focus", "get_mouse_position"],
 	"Camera2D": ["make_current"],
 	"Line2D": ["add_point", "remove_point", "get_point_count", "clear_points"],
 	"Range": ["set_value_no_signal"],
 	"SpinBox": ["get_line_edit"],
 	"OptionButton": ["add_item", "get_item_text", "clear"],
-	"DirAccess": ["make_dir_recursive_absolute", "dir_exists_absolute", "get_files_at", "remove_absolute"],
-	"ProjectSettings": ["globalize_path"],
 	"ResourceLoader": ["exists"],
 	"AudioStreamPlayer": ["play"],
 	"Engine": ["get_process_frames", "get_main_loop"],
 	"Time": ["get_ticks_usec", "get_ticks_msec"],
 	"PackedScene": ["instantiate"],
+	"Viewport": ["gui_get_focus_owner", "gui_release_focus", "get_mouse_position", "push_input", "gui_get_hovered_control", "set_input_as_handled", "get_visible_rect"],
+	"AudioServer": ["set_bus_mute", "set_bus_volume_db", "get_bus_volume_db"],
+	"InputMap": ["add_action", "erase_action", "has_action", "action_add_event", "action_erase_event", "action_get_events"],
+	"Input": ["is_action_pressed", "is_action_just_pressed", "get_axis", "get_vector", "parse_input_event", "action_press", "action_release"],
+	"Node": ["queue_free", "add_child", "get_viewport", "get_window"],
+	"Theme": ["set_default_font", "set_default_font_size"],
+	"ThemeDB": ["get_fallback_font"],
+	"FontFile": ["has_char"],
+	"DirAccess": ["make_dir_recursive_absolute", "dir_exists_absolute", "get_files_at", "remove_absolute", "copy_absolute"],
+	"OS": ["get_cmdline_user_args", "get_cmdline_args", "is_debug_build", "get_keycode_string"],
+	"Node2D": ["set_process_mode"],
+	"ProjectSettings": ["globalize_path", "get_setting"],
 }
 const PROPS := {
 	"AnimatedSprite2D": ["sprite_frames", "centered", "offset", "flip_h", "frame", "animation"],
@@ -46,7 +52,14 @@ const PROPS := {
 	"GridContainer": ["columns"],
 	"LineEdit": ["placeholder_text", "text"],
 	"OptionButton": ["selected"],
-	"Button": ["text"],
+	"Button": ["text", "alignment", "disabled"],
+	"BaseButton": ["button_pressed"],
+	"Node": ["process_mode"],
+	"Theme": ["default_font", "default_font_size"],
+	"ColorRect": ["color"],
+	"InputEventMouse": ["position", "global_position"],
+	"InputEventAction": ["action", "pressed"],
+	"BoxContainer": ["alignment"],
 	"AudioStreamPlayer": ["stream", "pitch_scale", "volume_db"],
 	"InputEventKey": ["physical_keycode"],
 	"InputEventMouseButton": ["button_index", "pressed"],
@@ -59,8 +72,10 @@ const PROPS := {
 const SIGNALS := {
 	"AnimatedSprite2D": ["frame_changed"],
 	"Range": ["value_changed"],
-	"BaseButton": ["pressed"],
 	"LineEdit": ["text_submitted"],
+	"BaseButton": ["pressed", "toggled"],
+	"Control": ["mouse_entered"],
+	"Input": ["joy_connection_changed"],
 }
 
 
@@ -77,6 +92,11 @@ func _builtins() -> void:
 	var _c := Rect2().get_center() + Rect2().end + Vector2.ONE.round() + Vector2.ONE.rotated(0.1)
 	var _a := [1, 2].slice(1).size() + [1].count(1) + int(sin(0.0)) + int(TAU) + maxi(0, 1) + mini(0, 1)
 	var _col := Color("#FFFFFF").lerp(Color(), 0.5)
+	var _p3 := [KEY_ESCAPE, KEY_NONE, KEY_K, JOY_BUTTON_START, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT,
+		Node.PROCESS_MODE_DISABLED, Node.PROCESS_MODE_INHERIT, Node.NOTIFICATION_APPLICATION_FOCUS_OUT, Control.MOUSE_FILTER_IGNORE,
+		Control.FOCUS_ALL, HORIZONTAL_ALIGNMENT_LEFT]
+	var _s3 := "ab".repeat(2) + str(snappedf(0.15, 0.1)) + str(roundi(0.5)) + str(fmod(1.0, 0.5)) + str(deg_to_rad(1.0))
+	var _j := JSON.new().parse("{}")
 
 
 func _initialize() -> void:
