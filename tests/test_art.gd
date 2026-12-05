@@ -18,6 +18,10 @@ func test_player_sheet_loads() -> bool:
 		ok(f.get_frame_count(anim) >= 2, "動き %s のコマが少ない" % anim)
 		eq(f.get_animation_loop(anim), true, "%s は繰り返す" % anim)
 	eq(float(s["scale"]), 0.5, "2 倍で描いて半分で出す(共通 §5.2)")
+	# Phase 1 で足した: 立つ(1 コマ)と跳ぶ(上り・下りの 2 コマ、画面が速さの向きでコマを選ぶ)
+	eq(f.get_frame_count("stand"), 1, "立つは 1 コマ")
+	eq(f.get_frame_count("jump"), 2, "跳ぶは上り・下りの 2 コマ")
+	eq(f.get_animation_loop("jump"), false, "跳ぶは繰り返さない")
 	return true
 
 

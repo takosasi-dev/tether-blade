@@ -1,0 +1,8 @@
+{ "version": 1, "room": 1,
+  "segments": [
+    { "ticks": 130, "move_x": 1 },
+    { "ticks": 30, "move_x": 1, "jump": true },
+    { "ticks": 150, "move_x": 1, "tether": true, "aim": [0.6, -0.8] },
+    { "ticks": 240 }
+  ],
+  "expect": ["attach", "detach"] }

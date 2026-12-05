@@ -1,27 +1,78 @@
 # このプロジェクトで使う Godot の API 名が、この版の ClassDB に実在するかを確かめて印字する(仕様書 §0「推測で書かない」)。
 # 実行: python tools/gd.py run res://tools/api_probe.gd   全部あれば API_OK、無ければ MISSING の行と終了コード 1。
-# 写し元: knock-chain の tools/api_probe.gd(コミット 242bcba)。調べる名前はこのゲームの Phase 0 で使う物。
+# 写し元: knock-chain の tools/api_probe.gd(コミット 242bcba)。調べる名前はこのゲームの Phase 0・Phase 1 で使う物。
+# クラスでない物(String・Vector2 の関数、全体の定数)は _builtins() の中で実際に呼ぶ(無ければこの台本が読めず API_OK が出ない)。
 extends SceneTree
 
 const METHODS := {
 	"SpriteFrames": ["add_animation", "remove_animation", "has_animation", "set_animation_speed", "set_animation_loop",
 		"get_animation_loop", "add_frame", "get_frame_count"],
-	"AnimatedSprite2D": ["play"],
-	"FileAccess": ["get_file_as_string"],
-	"JSON": ["parse_string"],
+	"AnimatedSprite2D": ["play", "stop", "is_playing"],
+	"FileAccess": ["get_file_as_string", "open", "store_string", "close", "file_exists"],
+	"JSON": ["parse_string", "stringify"],
 	"RegEx": ["create_from_string", "search_all"],
 	"SceneTree": ["create_timer", "quit"],
-	"OS": ["get_cmdline_user_args", "get_cmdline_args"],
-	"CanvasItem": ["draw_line"],
+	"OS": ["get_cmdline_user_args", "get_cmdline_args", "is_debug_build"],
+	"CanvasItem": ["draw_line", "draw_rect", "draw_circle", "draw_arc", "queue_redraw", "get_global_mouse_position",
+		"get_viewport_rect"],
+	"Control": ["set_anchors_preset", "get_global_rect", "grab_focus", "release_focus", "has_focus", "add_theme_font_size_override", "add_theme_color_override"],
+	"InputMap": ["add_action", "erase_action", "has_action", "action_add_event"],
+	"Input": ["is_action_pressed", "is_action_just_pressed", "get_axis", "get_vector"],
+	"InputEvent": ["is_action_pressed"],
+	"Viewport": ["gui_get_focus_owner", "gui_release_focus", "get_mouse_position"],
+	"Camera2D": ["make_current"],
+	"Line2D": ["add_point", "remove_point", "get_point_count", "clear_points"],
+	"Range": ["set_value_no_signal"],
+	"SpinBox": ["get_line_edit"],
+	"OptionButton": ["add_item", "get_item_text", "clear"],
+	"DirAccess": ["make_dir_recursive_absolute", "dir_exists_absolute", "get_files_at", "remove_absolute"],
+	"ProjectSettings": ["globalize_path"],
+	"ResourceLoader": ["exists"],
+	"AudioStreamPlayer": ["play"],
+	"Engine": ["get_process_frames", "get_main_loop"],
+	"Time": ["get_ticks_usec"],
+	"PackedScene": ["instantiate"],
 }
 const PROPS := {
 	"AnimatedSprite2D": ["sprite_frames", "centered", "offset", "flip_h", "frame", "animation"],
 	"AtlasTexture": ["atlas", "region"],
-	"Label": ["text", "horizontal_alignment"],
+	"Label": ["text", "horizontal_alignment", "autowrap_mode"],
+	"Camera2D": ["zoom", "limit_left", "limit_top", "limit_right", "limit_bottom"],
+	"Line2D": ["width", "default_color", "joint_mode", "begin_cap_mode", "end_cap_mode"],
+	"Range": ["min_value", "max_value", "step", "value"],
+	"Control": ["focus_mode", "custom_minimum_size", "size_flags_horizontal", "size_flags_vertical", "tooltip_text",
+		"mouse_filter", "offset_left"],
+	"ScrollContainer": ["horizontal_scroll_mode"],
+	"GridContainer": ["columns"],
+	"LineEdit": ["placeholder_text", "text"],
+	"OptionButton": ["selected"],
+	"Button": ["text"],
+	"AudioStreamPlayer": ["stream", "pitch_scale", "volume_db"],
+	"InputEventKey": ["physical_keycode"],
+	"InputEventMouseButton": ["button_index", "pressed"],
+	"InputEventMouseMotion": ["relative"],
+	"InputEventJoypadButton": ["button_index"],
+	"InputEventJoypadMotion": ["axis", "axis_value"],
+	"CanvasItem": ["visible"],
+	"Node2D": ["rotation", "position"],
 }
 const SIGNALS := {
 	"AnimatedSprite2D": ["frame_changed"],
+	"Range": ["value_changed"],
+	"BaseButton": ["pressed"],
+	"LineEdit": ["text_submitted"],
 }
+
+
+func _builtins() -> void:
+	var _s := "a:b".validate_filename() + " x ".strip_edges() + "a".path_join("b") + "a.json".get_basename()
+	var _v := Vector2.ONE.limit_length(1.0).angle_to(Vector2.UP) + Vector2.RIGHT.cross(Vector2.UP) + Vector2.ONE.angle()
+	var _f := move_toward(0.0, 1.0, 0.5) + clampf(1.0, 0.0, 1.0) + lerpf(0.0, 1.0, 0.5) + linear_to_db(0.5) + signf(-1.0)
+	var _k := [KEY_A, KEY_D, KEY_W, KEY_S, KEY_SPACE, KEY_TAB, KEY_R, KEY_1, KEY_F1, MOUSE_BUTTON_LEFT, JOY_BUTTON_A,
+		JOY_BUTTON_Y, JOY_BUTTON_BACK, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
+		JOY_AXIS_TRIGGER_RIGHT, Control.PRESET_RIGHT_WIDE, Control.FOCUS_NONE, Control.SIZE_EXPAND_FILL,
+		ScrollContainer.SCROLL_MODE_DISABLED, TextServer.AUTOWRAP_ARBITRARY, Line2D.LINE_JOINT_ROUND, Line2D.LINE_CAP_ROUND]
+	var _r := Rect2(0, 0, 1, 1).intersects(Rect2()) or Rect2().has_point(Vector2.ZERO)
 
 
 func _initialize() -> void:

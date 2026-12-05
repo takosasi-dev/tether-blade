@@ -20,6 +20,19 @@ func setup(data: Dictionary, anim: String, facing: int = 1) -> void:
 	_place()
 
 
+## 動きと向きを替える(同じ動きなら続きから)。still に 0 以上を渡すと、そのコマで止める。Phase 1 で足した。
+func show_anim(anim: String, facing: int, still := -1) -> void:
+	flip_h = facing < 0
+	if still >= 0:
+		if is_playing():
+			stop()
+		animation = anim
+		frame = still
+	elif animation != anim or not is_playing():
+		play(anim)
+	_place()
+
+
 func _on_frame_changed() -> void:
 	frames_seen += 1
 	_place()

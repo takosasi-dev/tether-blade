@@ -17,5 +17,17 @@ const PALETTE := {
 }
 
 
+# 画面だけの色(Blender の絵には使わないので palette.py には持たない)
+const TIER_COLORS := ["#9FB7C9", "#3FD8F0", "#FFC23D"]  # 速さの段 1・2・3 の尾(FR-8)
+const SOLID := "#3A3346"
+const SOLID_TOP := "#5C5170"
+const GRID := "#FFFFFF0C"  # 速さが見えるように、部屋の奥に薄い格子
+const ANCHOR := "#E8E0F0"
+const ANCHOR_RING := "#FFC23D"
+const ROPE := "#F4F0FA"
+const WHIFF := "#FF8A7A"
+const HUD := "#F4F0FA"
+
+
 static func color(key: String) -> Color:
 	return Color(PALETTE[key])
