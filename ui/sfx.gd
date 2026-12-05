@@ -3,7 +3,8 @@
 # 写し元: parry-duel の audio/sfx.gd(コミット df8197f)。unlock(Web 用)を外し、同じフレームの重ねを止める形を足した。
 extends Node
 
-const NAMES: Array = ["attach", "detach", "whiff", "tier_up", "tier_down", "fall"]
+const NAMES: Array = ["attach", "detach", "whiff", "tier_up", "tier_down", "fall", "cut", "bounce_off", "hurt", "slash", "shot",
+	"checkpoint", "course_clear"]
 const VOICES := 8  # 1 つのプレイヤーで重ねると pitch_scale が鳴っている音まで動くので、分けて持つ
 
 var dir := "res://audio/"

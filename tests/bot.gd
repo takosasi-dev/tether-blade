@@ -4,7 +4,7 @@
 extends RefCounted
 
 var reel := false
-var pump := true  # 偽なら刺さっている間は漕がない(部屋 4 の試験で、巻くだけで届くかを見る)
+var pump := true  # 偽なら刺さっている間は漕がない
 var release_up := 0.45  # 最後の杭: 杭からこの割合(糸の長さに対して)より上へ振り上がったら離す
 var _order: Array = []  # 杭を x の順に
 var _next := 0  # 次に刺す杭(_order の番号)

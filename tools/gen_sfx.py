@@ -1,5 +1,6 @@
-"""仮の効果音 6 個を合成して audio/<名前>.wav に書く。標準ライブラリだけ・乱数は種を固定(何度回しても同じバイト列)。
-16bit PCM・モノラル・44100 Hz。Phase 1 の出来事(刺す・離す・空振り・段が上がる/戻る・落ちる)に 1 つずつ。
+"""仮の効果音 13 個を合成して audio/<名前>.wav に書く。標準ライブラリだけ・乱数は種を固定(何度回しても同じバイト列)。
+16bit PCM・モノラル・44100 Hz。Phase 1 の出来事(刺す・離す・空振り・段が上がる/戻る・落ちる)と、
+Phase 2 の出来事(斬る・跳ね返される・当たる・斬るボタン・敵が撃つ・チェックポイント・ゴール)に 1 つずつ。
 写し元: parry-duel の tools/gen_sfx.py(コミット df8197f)の部品(tone・hiss・norm・mix・burst・lowpass・reverb・finish)。音はこのゲームの物。
     python tools/gen_sfx.py
 """
@@ -185,10 +186,77 @@ def fall():
     return lowpass(out, 4000)
 
 
+def cut():
+    # すれ違いの斬り「シャキン」: 鋭い高いノイズの一閃 + 澄んだ金属の鳴り
+    out = silence(0.3)
+    mix(out, burst(61, 0.05, 6000, 2500, 1.5, 70, mode=2), gain=0.8)
+    ring = silence(0.28)
+    for ratio, gain, decay in [(1.0, 1.0, 14), (2.76, 0.4, 22), (5.4, 0.15, 30)]:
+        tone(ring, 0.005, 0.27, 1560 * ratio, gain=gain, decay=decay)
+    mix(out, norm(ring), gain=0.45)
+    lowpass(out, 9000, passes=1)
+    return reverb(out, 0.12, size=0.6, damp=0.4, wet=0.15)
+
+
+def bounce_off():
+    # 硬い敵に跳ね返される「ガィン」: 鈍い金属の打ち + 下がる低音
+    out = silence(0.3)
+    mix(out, burst(71, 0.02, 1500, 800, 1.0, 120), gain=0.6)
+    for ratio, gain, decay in [(1.0, 1.0, 16), (1.47, 0.6, 20), (2.9, 0.3, 28)]:
+        tone(out, 0, 0.28, 330 * ratio, 300 * ratio, gain=gain, decay=decay)
+    tone(out, 0, 0.12, 140, 90, gain=0.6, decay=30, bend=0.5)
+    return lowpass(norm(out), 4500)
+
+
+def hurt():
+    # 攻撃に当たる「ドッ」: 低い打ちと、ざらついた短いノイズ
+    out = silence(0.24)
+    tone(out, 0, 0.2, 180, 70, decay=18, bend=0.4)
+    mix(out, burst(81, 0.08, 900, 400, 0.9, 40, mode=0), gain=0.7)
+    tone(out, 0.02, 0.18, 300, 220, gain=0.25, decay=20)
+    return lowpass(norm(out), 3000)
+
+
+def slash():
+    # 斬るボタンの振り「ブン」: 短い風を横に払う
+    out = silence(0.14)
+    hiss(random.Random(91), out, 0, 0.14, 700, 2600, 1.8, swell=0.6)
+    return lowpass(norm(out), 6000)
+
+
+def shot():
+    # 敵が撃つ「ポシュ」: 低めの空気の破裂
+    out = silence(0.16)
+    mix(out, burst(101, 0.08, 1200, 500, 1.1, 45, mode=0))
+    tone(out, 0, 0.08, 420, 260, gain=0.3, decay=40)
+    return lowpass(norm(out), 3500)
+
+
+def checkpoint():
+    # チェックポイントを通る「ピン」: 1 音の澄んだ鐘
+    out = silence(0.4)
+    for ratio, gain, decay in [(1.0, 1.0, 9), (2.0, 0.3, 14), (3.0, 0.1, 20)]:
+        tone(out, 0, 0.4, 1047 * ratio, gain=gain, decay=decay, attack=0.003)
+    return reverb(lowpass(norm(out), 7000), 0.2, size=0.7, damp=0.45, wet=0.2)
+
+
+def course_clear():
+    # ゴール「タタターン」: 上がる 3 音
+    out = silence(0.8)
+    for at, f in ((0.0, 784), (0.1, 988), (0.2, 1319)):
+        bell = silence(0.55)
+        for ratio, gain, decay in [(1.0, 1.0, 6), (2.0, 0.3, 10), (3.0, 0.12, 14)]:
+            tone(bell, 0, 0.55, f * ratio, gain=gain, decay=decay, attack=0.004)
+        mix(out, norm(bell), at=at, gain=0.5)
+    return reverb(lowpass(out, 7000), 0.3, size=0.7, damp=0.45, wet=0.2)
+
+
 # (名前, 作り方, 最大振幅 dBFS)
 SOUNDS = [
     ("attach", attach, -4), ("detach", detach, -9), ("whiff", whiff, -10),
     ("tier_up", tier_up, -5), ("tier_down", tier_down, -12), ("fall", fall, -8),
+    ("cut", cut, -3), ("bounce_off", bounce_off, -5), ("hurt", hurt, -4), ("slash", slash, -9),
+    ("shot", shot, -10), ("checkpoint", checkpoint, -8), ("course_clear", course_clear, -5),
 ]
 
 

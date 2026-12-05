@@ -22,12 +22,57 @@ const TUNING := {
 	"TETHER_RANGE": 520.0,  # 刺せる距離(px)。伸ばす(reel_out)の上限もこれ
 	"AIM_CONE_DEG": 25.0,  # 狙いの補助の角度(度)
 	"TIER_SPEED_2": 900.0,  # 段 2 になる速さ(px/秒)
-	"TIER_SPEED_3": 1500.0,  # 段 3 になる速さ
+	# 段 3 になる速さ。§9.9 の 1500 から下げた(2026-12-05 の決定): 漕ぐ bot の速さの最大は 部屋 2 で 1079・部屋 3 で 1466 px/秒で、
+	# 1500 では既定の値で段 3 に届かなかった。部屋 2・3 の両方で届くよう 1079 より下で、段 2(900)と 100 離した
+	"TIER_SPEED_3": 1000.0,
 	"TIER_DECAY_TICKS": 30.0,  # 地面にいる tick がこれを超えると段 1 に戻る
 	"MAX_SPEED": 2600.0,  # 速さの上限(px/秒)
 	"CAMERA_LOOKAHEAD": 0.35,  # 先読み: 速さの上限で、画面の幅のこの割合だけ進む向きの先を映す
 	"CAMERA_ZOOM_MIN": 0.7,  # 引きの下限の倍率(速さの上限の時)
 	"CAMERA_ZOOM_STRENGTH": 1.0,  # 引きの強さ 0〜1(FR-22。0 で倍率はいつも 1、INV-6)
+	# Phase 2(斬り・跳ね返し・被弾)。§9.9 にある物は初期値もそのまま。tick と体力は使う所で int にする
+	"CUT_SPEED_KEEP": 0.92,  # 斬った後に残る速さ(D-4)
+	"BOUNCE_SPEED_KEEP": 0.3,  # 跳ね返された後の速さ(D-5)
+	"BOUNCE_MIN_SPEED": 260.0,  # §9.9 に無い: 跳ね返された時の速さの下限(遅く触れても、はっきり押し返す)
+	"FLYER_BOOST": 1.05,  # flyer を斬った時の速さの倍率
+	"HITSTOP_CUT": 3.0,  # 斬った時の止め(tick)
+	"HITSTOP_CUT_T3": 5.0,  # 段 3 で斬った時の止め(tick)
+	"TELEGRAPH_MIN_TICKS": 48.0,  # 敵の攻撃の予兆の最短(FR-13)。どの攻撃も max(種類の値, これ)
+	"PLAYER_HP": 3.0,
+	"HURT_INVULN_TICKS": 90.0,  # §9.9 に無い: 当たった後の短い無敵(FR-13)
+	"SLASH_REACH": 80.0,  # §9.9 に無い: 斬るボタンの届く長さ(体の前の縁から、px)
+	"SLASH_ACTIVE_TICKS": 8.0,  # §9.9 に無い: 斬るボタンの当たりが出ている tick
+	"SLASH_COOLDOWN_TICKS": 30.0,  # §9.9 に無い: 押してから次に振れるまでの tick
+	# 敵 6 種の動き(§9.6 は硬さと動きの一言だけなので、全部ここで足した仮の値)。名前は <種類>_<値>
+	"GRUNT_SPEED": 90.0,  # 歩く速さ(px/秒)
+	"GRUNT_SIGHT": 450.0,  # 自分が横にこれより近いと寄ってくる(px)
+	"GRUNT_PATROL": 220.0,  # 家からこれより先へは歩かない(px)
+	"GRUNT_PUNCH": 56.0,  # 体の前の拳の箱の幅(px)
+	"GRUNT_TELE": 48.0,  # 予兆(実際は max(これ, TELEGRAPH_MIN_TICKS))
+	"GRUNT_ATTACK": 10.0,  # 殴る当たりが出ている tick
+	"GRUNT_REST": 60.0,  # 殴った後の休み
+	"FLYER_AMP_X": 60.0,  # 家のまわりを漂う幅(px)
+	"FLYER_AMP_Y": 30.0,
+	"FLYER_PERIOD_X": 300.0,
+	"FLYER_PERIOD_Y": 190.0,
+	"GUNNER_RANGE": 800.0,  # 自分がこれより近いと狙う(px)
+	"GUNNER_TELE": 60.0,
+	"GUNNER_REST": 120.0,
+	"GUNNER_BULLET_SPEED": 420.0,  # px/秒
+	"GUNNER_BULLET_R": 8.0,
+	"GUNNER_BULLET_LIFE": 480.0,
+	"BRUTE_SIGHT": 600.0,
+	"BRUTE_TELE": 72.0,
+	"BRUTE_CHARGE_SPEED": 650.0,  # px/秒
+	"BRUTE_CHARGE": 60.0,
+	"BRUTE_PATROL": 500.0,  # 家からこれより先へは突進しない(px)
+	"BRUTE_REST": 90.0,
+	"SPIKER_BOB": 16.0,  # 上下に揺れる幅(px)
+	"SPIKER_BOB_PERIOD": 160.0,
+	"SPIKER_IDLE": 120.0,  # 棘を引っ込めている tick
+	"SPIKER_TELE": 48.0,
+	"SPIKER_SPIKE": 60.0,  # 棘を出している tick
+	"SPIKER_SPIKE_R": 64.0,  # px
 }
 
 # つまみの範囲 [最小, 最大, 刻み]。TUNING と同じ名前を全部持つ(tests が見る)
@@ -50,13 +95,67 @@ const TUNING_RANGE := {
 	"CAMERA_LOOKAHEAD": [0.0, 0.5, 0.01],
 	"CAMERA_ZOOM_MIN": [0.3, 1.0, 0.01],
 	"CAMERA_ZOOM_STRENGTH": [0.0, 1.0, 0.05],
+	"CUT_SPEED_KEEP": [0.5, 1.0, 0.01],
+	"BOUNCE_SPEED_KEEP": [0.0, 1.0, 0.05],
+	"BOUNCE_MIN_SPEED": [0.0, 1000.0, 10.0],
+	"FLYER_BOOST": [1.0, 1.5, 0.01],
+	"HITSTOP_CUT": [0.0, 20.0, 1.0],
+	"HITSTOP_CUT_T3": [0.0, 20.0, 1.0],
+	"TELEGRAPH_MIN_TICKS": [12.0, 240.0, 1.0],
+	"PLAYER_HP": [1.0, 9.0, 1.0],
+	"HURT_INVULN_TICKS": [0.0, 240.0, 1.0],
+	"SLASH_REACH": [20.0, 240.0, 5.0],
+	"SLASH_ACTIVE_TICKS": [1.0, 30.0, 1.0],
+	"SLASH_COOLDOWN_TICKS": [1.0, 120.0, 1.0],
+	"GRUNT_SPEED": [0.0, 600.0, 5.0],
+	"GRUNT_SIGHT": [0.0, 1500.0, 10.0],
+	"GRUNT_PATROL": [0.0, 1500.0, 10.0],
+	"GRUNT_PUNCH": [10.0, 200.0, 2.0],
+	"GRUNT_TELE": [0.0, 240.0, 1.0],
+	"GRUNT_ATTACK": [1.0, 60.0, 1.0],
+	"GRUNT_REST": [0.0, 300.0, 1.0],
+	"FLYER_AMP_X": [0.0, 300.0, 5.0],
+	"FLYER_AMP_Y": [0.0, 300.0, 5.0],
+	"FLYER_PERIOD_X": [30.0, 1200.0, 10.0],
+	"FLYER_PERIOD_Y": [30.0, 1200.0, 10.0],
+	"GUNNER_RANGE": [100.0, 2000.0, 10.0],
+	"GUNNER_TELE": [0.0, 240.0, 1.0],
+	"GUNNER_REST": [0.0, 600.0, 1.0],
+	"GUNNER_BULLET_SPEED": [50.0, 2000.0, 10.0],
+	"GUNNER_BULLET_R": [2.0, 40.0, 1.0],
+	"GUNNER_BULLET_LIFE": [30.0, 1200.0, 10.0],
+	"BRUTE_SIGHT": [0.0, 1500.0, 10.0],
+	"BRUTE_TELE": [0.0, 240.0, 1.0],
+	"BRUTE_CHARGE_SPEED": [100.0, 2000.0, 10.0],
+	"BRUTE_CHARGE": [1.0, 240.0, 1.0],
+	"BRUTE_PATROL": [0.0, 1500.0, 10.0],
+	"BRUTE_REST": [0.0, 300.0, 1.0],
+	"SPIKER_BOB": [0.0, 100.0, 1.0],
+	"SPIKER_BOB_PERIOD": [30.0, 600.0, 10.0],
+	"SPIKER_IDLE": [0.0, 600.0, 1.0],
+	"SPIKER_TELE": [0.0, 240.0, 1.0],
+	"SPIKER_SPIKE": [1.0, 240.0, 1.0],
+	"SPIKER_SPIKE_R": [20.0, 200.0, 2.0],
 }
+
+# 敵 6 種(§9.6)の形: hard は硬さ(段がこれ以上なら触れて斬れる)、w・h は当たりの箱(px、pos が真ん中)。
+# 動きの値は TUNING の <種類>_<値>(つまみで変えられる)。予兆は max(<種類>_TELE, TELEGRAPH_MIN_TICKS)
+const ENEMY := {
+	"grunt": {"hard": 1, "w": 40.0, "h": 80.0},  # 歩いて寄り、前の拳の箱に自分が入ったら予兆 → 殴る → 休む
+	"flyer": {"hard": 1, "w": 44.0, "h": 36.0},  # 家の位置のまわりを漂う(攻撃なし)。斬ると速さが FLYER_BOOST 倍
+	"guard": {"hard": 2, "w": 48.0, "h": 88.0},  # 盾を構えて立つだけ(攻撃なし)。段 1 では跳ね返される
+	"gunner": {"hard": 1, "w": 40.0, "h": 72.0},  # 届く所に自分が来たら、向きを決めて予兆 → 弾を 1 発 → 休む
+	"brute": {"hard": 3, "w": 72.0, "h": 100.0},  # 見える所に自分が来たら、向きを決めて予兆 → 突進(体が攻撃)→ 休む
+	"spiker": {"hard": 2, "w": 40.0, "h": 40.0},  # 杭のそばに浮いて揺れる。休み → 予兆 → 棘を出す(円が攻撃)をくり返す
+}
+const GOAL_W := 80.0  # ゴールの当たりの箱(足元の点から上へ)
+const GOAL_H := 200.0
 
 const ROPE_SLACK_EPS := 0.5  # 拘束の誤差の許し(px)。INV-3
 const SUBSTEP_PX := 12.0  # 1 tick にこれ以上進む時は割って当たりを見る
 const PLAYER_W := 28.0  # 自分の当たりの箱(px)。位置は箱の真ん中。画面で 1 m = 50 px、背丈 1.7 m
 const PLAYER_H := 84.0
-const FALL_MARGIN := 200.0  # 部屋の下の端からこれだけ落ちたら、部屋の始めに戻す(Phase 1 の最小。チェックポイントは Phase 2)
+const FALL_MARGIN := 200.0  # 部屋の下の端からこれだけ落ちたら(または穴の箱に入ったら)、最後のチェックポイントへ戻す(D-11)
 const MOVE_EPS := 10.0  # これより遅ければ止まっている(絵と向きだけに使う)
 
 # 画面(ui)の値
@@ -71,6 +170,18 @@ const ANCHOR_PX := 9.0  # 杭の大きさ
 const GRID_PX := 200.0  # 部屋の奥の格子の間(速さが見えるように)
 const TRAIL_MIN_SPEED := 1.2  # RUN_SPEED のこの倍より速い時だけ尾を伸ばす
 const TIER_UP_SEMITONES := 4  # 段 3 に上がった音は、段 2 よりこれだけ高く鳴らす
+const CUT_LINE_PX := 120.0  # 斬り線の長さ(FR-9)
+const CUT_LINE_SECONDS := 0.25  # 斬り線が消えるまで
+const SLASH_ARC_DEG := 120.0  # 斬るボタンの弧の開き(絵だけ。当たりは体の前の箱)
+const HURT_BLINK_MS := 80  # 無敵の間の点滅の間隔
+# 手応え(共通 §4)。揺れは 0・半分・普通(起動引数 --shake=0|half|full)、白い光は --no-flash で切る
+const SHAKE_LEVELS := {"0": 0.0, "half": 0.5, "full": 1.0}
+const SHAKE_MS := 160.0  # 揺れが消えるまで
+const SHAKE_CUT := 4.0  # 斬った時の揺れ(px)
+const SHAKE_CUT_T3 := 7.0  # 段 3 で斬った時
+const SHAKE_BOUNCE := 5.0  # 跳ね返された時
+const SHAKE_HURT := 9.0  # 当たった時
+const FLASH_MS := 70  # 白く光る長さ(斬った敵・跳ね返された敵)
 
 # 入力(ui)の値
 const STICK_DEADZONE := 0.2  # スティックの遊び
@@ -79,4 +190,4 @@ const AIM_STICK_MIN := 0.3  # スティックをこれ以上倒したら狙い�
 const PAD_SWITCH := 0.5  # スティックをこれ以上倒したら、狙いをマウスからゲームパッドへ切り替える
 const MOUSE_SWITCH_PX := 2.0  # マウスがこれ以上動いたら、狙いをマウスへ戻す
 
-const SMOKE_MAX_TICKS := 1200  # --smoke で部屋 1 を遊ぶ長さの上限(10 秒)
+const SMOKE_MAX_TICKS := 3000  # --smoke の 1 回の流し(部屋 1 つ)の長さの上限(25 秒)

@@ -1,10 +1,15 @@
-# data/courses/ の json(§9.8 の形)の読み込みと検査。Phase 1 は動きの部屋 5 つ(§9.7、data/courses/tuning/1〜5.json)だけ。
-# 検査: 形・杭の id の重複・杭と始めの位置が部屋の中・チェックポイントが床の上・杭から杭へ届くかの簡易な見積(§9.8)。
+# data/courses/ の json(§9.8 の形)の読み込みと検査。部屋は 動きの部屋 5 つ(§9.7、tuning/1〜5)と、敵ごとの確認の部屋 6 つ(enemies/)。
+# 検査: 形・杭と敵の id の重複・敵の種類・部屋の中か・チェックポイントとゴールが床の上・評価の欄・杭から杭へ届くかの簡易な見積(§9.8)。
 # スタートは checkpoints の最初(足元の位置)。部屋の一覧はフォルダを走査せず、固定の表で持つ(書き出しの pck でも同じに読む)。
 extends RefCounted
 
+const B := preload("res://core/balance.gd")
+
 const ROOMS := ["res://data/courses/tuning/1.json", "res://data/courses/tuning/2.json", "res://data/courses/tuning/3.json",
-	"res://data/courses/tuning/4.json", "res://data/courses/tuning/5.json"]
+	"res://data/courses/tuning/4.json", "res://data/courses/tuning/5.json",
+	"res://data/courses/enemies/grunt.json", "res://data/courses/enemies/flyer.json", "res://data/courses/enemies/guard.json",
+	"res://data/courses/enemies/gunner.json", "res://data/courses/enemies/brute.json", "res://data/courses/enemies/spiker.json"]
+const TUNING_ROOMS := 5  # ROOMS の最初の 5 つが動きの部屋(敵なし、FR-20)
 const MAX_HEIGHT := 1440  # §9.8: 2 画面分まで
 const ON_FLOOR_PX := 1.0  # チェックポイントの足元と床の上面の差の許し
 
@@ -18,14 +23,14 @@ static func load_path(path: String, check_reach: bool, reach: float) -> Dictiona
 	return {"course": {} if not errors.is_empty() else to_course(doc), "errors": errors}
 
 
-## 動きの部屋 n(1〜5)。部屋 1 は杭 1 本、部屋 4 は杭の間が刺せる距離より遠い(離して飛んで届かせる)ので、杭から杭の見積は外す。
+## 部屋 n(1 から)。部屋 1 は杭 1 本、部屋 4 は杭の間(860 px)が刺せる距離より遠い(低い杭なので、巻いて床から浮かないと振れず、離して飛べない)ので、杭から杭の見積は外す。
 static func load_room(n: int) -> Dictionary:
 	return load_path(ROOMS[n - 1], false, 0.0)["course"]
 
 
 static func validate(doc: Dictionary, check_reach: bool, reach: float) -> Array:
 	var e: Array = []
-	for key: String in ["version", "id", "width", "height", "solids", "anchors", "enemies", "pits", "checkpoints", "goal"]:
+	for key: String in ["version", "id", "width", "height", "solids", "anchors", "enemies", "pits", "checkpoints", "goal", "grade"]:
 		if not doc.has(key):
 			e.append("%s が無い" % key)
 	if not e.is_empty():
@@ -60,12 +65,40 @@ static func validate(doc: Dictionary, check_reach: bool, reach: float) -> Array:
 			if r.has_point(p):
 				e.append("杭 %d が壁の中" % id)
 		points.append(p)
+	var enemy_ids := {}
+	for en: Variant in doc["enemies"]:
+		if typeof(en) != TYPE_DICTIONARY or not en.has("id") or not en.has("kind") or not en.has("pos") or en["pos"].size() != 2:
+			e.append("敵の形が変: %s" % [en])
+			continue
+		var id := int(en["id"])
+		if enemy_ids.has(id):
+			e.append("敵の id が重なる: %d" % id)
+		enemy_ids[id] = true
+		if not B.ENEMY.has(str(en["kind"])):
+			e.append("敵 %d の種類を知らない: %s" % [id, en["kind"]])
+		if not bounds.has_point(Vector2(en["pos"][0], en["pos"][1])):
+			e.append("敵 %d が部屋の外" % id)
+	for pit: Variant in doc["pits"]:
+		if typeof(pit) != TYPE_ARRAY or pit.size() != 4 or float(pit[2]) <= 0 or float(pit[3]) <= 0 				or not bounds.has_point(Vector2(pit[0], pit[1])):
+			e.append("穴の形が変: %s" % [pit])
 	if doc["checkpoints"].is_empty():
 		e.append("チェックポイントが無い(最初がスタート)")
+	var last_x := -INF
 	for c: Variant in doc["checkpoints"]:
 		var p := Vector2(c[0], c[1])
 		if not bounds.has_point(p) or not _on_floor(p, solids):
 			e.append("チェックポイント %s が床の上でない" % [c])
+		if p.x <= last_x:
+			e.append("チェックポイントが左から右の順でない: %s" % [c])  # 通り過ぎた所を x で決めるため
+		last_x = p.x
+	var goal: Variant = doc["goal"]
+	if typeof(goal) != TYPE_ARRAY or goal.size() != 2 or not _on_floor(Vector2(goal[0], goal[1]), solids):
+		e.append("ゴール %s が床の上でない" % [goal])
+	var g: Variant = doc["grade"]
+	if typeof(g) != TYPE_DICTIONARY or not (g.has("s_ticks") and g.has("a_ticks") and g.has("s_cuts")):
+		e.append("評価の欄(s_ticks・a_ticks・s_cuts)が無い")
+	elif int(g["s_ticks"]) <= 0 or int(g["s_ticks"]) > int(g["a_ticks"]) or int(g["s_cuts"]) < 0:
+		e.append("評価の値が変: %s" % [g])
 	if check_reach and points.size() > 1:
 		for i in points.size():
 			var near := false
@@ -84,7 +117,9 @@ static func _on_floor(p: Vector2, solids: Array) -> bool:
 	return false
 
 
-## 検査を通った json を、core が使う形に直す: {id, width, height, solids: [Rect2], anchors: [{id, pos}], start: Vector2}
+## 検査を通った json を、core が使う形に直す:
+## {id, width, height, solids: [Rect2], anchors: [{id, pos}], enemies: [{id, kind, pos}], pits: [Rect2], checkpoints: [Vector2],
+##  start: Vector2, goal: Vector2, grade: {s_ticks, a_ticks, s_cuts}}
 static func to_course(doc: Dictionary) -> Dictionary:
 	var anchors: Array = []
 	for a: Dictionary in doc["anchors"]:
@@ -92,6 +127,17 @@ static func to_course(doc: Dictionary) -> Dictionary:
 	var solids: Array = []
 	for s: Array in doc["solids"]:
 		solids.append(Rect2(s[0], s[1], s[2], s[3]))
-	var c: Array = doc["checkpoints"][0]
+	var enemies: Array = []
+	for en: Dictionary in doc["enemies"]:
+		enemies.append({"id": int(en["id"]), "kind": str(en["kind"]), "pos": Vector2(en["pos"][0], en["pos"][1])})
+	var pits: Array = []
+	for pit: Array in doc["pits"]:
+		pits.append(Rect2(pit[0], pit[1], pit[2], pit[3]))
+	var cps: Array = []
+	for c: Array in doc["checkpoints"]:
+		cps.append(Vector2(c[0], c[1]))
+	var g: Dictionary = doc["grade"]
 	return {"id": str(doc["id"]), "width": float(doc["width"]), "height": float(doc["height"]),
-		"solids": solids, "anchors": anchors, "start": Vector2(c[0], c[1])}
+		"solids": solids, "anchors": anchors, "enemies": enemies, "pits": pits, "checkpoints": cps, "start": cps[0],
+		"goal": Vector2(doc["goal"][0], doc["goal"][1]),
+		"grade": {"s_ticks": int(g["s_ticks"]), "a_ticks": int(g["a_ticks"]), "s_cuts": int(g["s_cuts"])}}

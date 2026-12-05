@@ -1,8 +1,53 @@
-{ "version": 1, "room": 1,
-  "segments": [
-    { "ticks": 130, "move_x": 1 },
-    { "ticks": 30, "move_x": 1, "jump": true },
-    { "ticks": 150, "move_x": 1, "tether": true, "aim": [0.6, -0.8] },
-    { "ticks": 240 }
-  ],
-  "expect": ["attach", "detach"] }
+{ "version": 2,
+  "runs": [
+    { "room": 1,
+      "segments": [
+        { "ticks": 130, "move_x": 1 },
+        { "ticks": 30, "move_x": 1, "jump": true },
+        { "ticks": 150, "move_x": 1, "tether": true, "aim": [0.6, -0.8] },
+        { "ticks": 240 }
+      ],
+      "expect": ["attach", "detach"] },
+    { "room": 6,
+      "segments": [
+        { "ticks": 120, "move_x": 1 },
+        { "ticks": 360 },
+        { "ticks": 1395, "move_x": 1 },
+        { "ticks": 20 },
+        { "ticks": 140, "move_x": 1 },
+        { "ticks": 10, "move_x": 1, "jump": true },
+        { "ticks": 60, "move_x": 1, "tether": true, "aim": [0.53, -0.85] },
+        { "ticks": 600, "move_x": 1 }
+      ],
+      "expect": ["telegraph", "hurt", "cut", "checkpoint", "fall", "attach", "detach", "course_clear"] },
+    { "room": 8,
+      "segments": [
+        { "ticks": 230, "move_x": 1 },
+        { "ticks": 5, "slash": true },
+        { "ticks": 40 }
+      ],
+      "expect": ["bounce_off", "slash"] },
+    { "room": 9,
+      "segments": [
+        { "ticks": 300 }
+      ],
+      "expect": ["telegraph", "shot", "hurt"] },
+    { "room": 7,
+      "segments": [
+        { "ticks": 150, "move_x": 1 },
+        { "ticks": 30, "move_x": 1, "jump": true },
+        { "ticks": 60, "move_x": 1 }
+      ],
+      "expect": ["cut"] },
+    { "room": 10,
+      "segments": [
+        { "ticks": 100, "move_x": 1 },
+        { "ticks": 400 }
+      ],
+      "expect": ["telegraph", "hurt"] },
+    { "room": 11,
+      "segments": [
+        { "ticks": 300 }
+      ],
+      "expect": ["telegraph"] }
+  ] }

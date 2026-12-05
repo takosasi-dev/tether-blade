@@ -104,7 +104,7 @@ func step(input: Dictionary, t: Dictionary, anchors: Array, solids: Array, out: 
 	if anchor_id >= 0 and AnchorPick.blocked(pos, _anchor_pos(anchors), solids):
 		_detach(out)
 
-	# 速さの段(上げるのは速さ、下げるのは地面だけ。被弾は Phase 2)
+	# 速さの段(上げるのは速さ、下げるのは地面と被弾(hurt)だけ)
 	if grounded:
 		ground_ticks += 1
 		air_ticks = 0
@@ -124,6 +124,24 @@ func step(input: Dictionary, t: Dictionary, anchors: Array, solids: Array, out: 
 		facing = 1 if move_x > 0.0 else -1
 	elif absf(vel.x) > B.MOVE_EPS:
 		facing = 1 if vel.x > 0.0 else -1
+
+
+## 斬った時(D-4・flyer の FLYER_BOOST)。速さの向きは変えず、大きさだけ k 倍(上限 MAX_SPEED)。
+func scale_speed(k: float, t: Dictionary) -> void:
+	vel = (vel * k).limit_length(t["MAX_SPEED"])
+
+
+## 跳ね返された時(D-5): 敵から離れる向きへ、今の速さの BOUNCE_SPEED_KEEP 倍(下限 BOUNCE_MIN_SPEED)で押し返す。
+func bounce(away: Vector2, t: Dictionary) -> void:
+	var dir := away.normalized() if away.length() > 0.0 else Vector2(-facing, 0)
+	vel = dir * maxf(vel.length() * t["BOUNCE_SPEED_KEEP"], t["BOUNCE_MIN_SPEED"])
+
+
+## 敵の攻撃に当たった時(FR-13): 段を 1 に落とす。
+func hurt(out: Array) -> void:
+	if tier > 1:
+		tier = 1
+		out.append({"type": "tier_down", "tier": tier})
 
 
 func anim() -> String:

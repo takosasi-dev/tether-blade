@@ -1,5 +1,6 @@
 # 画面の決まりの試験: カメラの引き 0 で倍率がいつも 1(INV-6・AC-10)、調整画面のつまみ・保存・読み込み、
-# 調整画面とマウスのぶつかり(gate)、糸をつかむ手が 自分→杭 の線の上、デバッグの版で調整画面が開く(リリースは smoke で見る)。
+# 調整画面とマウスのぶつかり(gate)、糸をつかむ手が 自分→杭 の線の上、デバッグの版で調整画面が開く(リリースは smoke で見る)、
+# 揺れ 0 でカメラがずれない・白い光を切ったら光らせない(共通 §4)、敵の部屋を画面ごと動かして描ける。
 extends "res://tests/suite.gd"
 
 const B := preload("res://core/balance.gd")
@@ -11,6 +12,8 @@ const RoomView := preload("res://ui/room_view.gd")
 const TuningPanel := preload("res://ui/tuning_panel.gd")
 const Main := preload("res://ui/main.gd")
 const MainScene := preload("res://ui/main.tscn")
+const Fx := preload("res://ui/fx.gd")
+const S := preload("res://core/strings.gd")
 
 const VIEW := Vector2(1280, 720)
 
@@ -63,7 +66,9 @@ func test_tuning_table_matches_ranges() -> bool:
 
 func test_gate_blocks_mouse_over_panel_and_typing() -> bool:
 	var inp := {"move_x": 1.0, "move_y": -1.0, "aim_dir": Vector2.RIGHT, "jump": true, "tether": true}
+	inp["slash"] = true
 	eq(Main.gate(inp, false, false), inp, "何も無ければそのまま")
+	eq(Main.gate(inp, true, false)["slash"], false, "調整画面の上では斬らない")
 	var over := Main.gate(inp, true, false)
 	eq([over["tether"], over["aim_dir"], over["move_x"]], [false, Vector2.ZERO, 1.0], "調整画面の上では刺さない・狙わない")
 	var typing := Main.gate(inp, false, true)
@@ -172,4 +177,73 @@ func test_zoom_strength_to_zero_snaps_to_one() -> bool:
 	t["CAMERA_ZOOM_STRENGTH"] = 0.0
 	rig.update(snap, t, VIEW, 1.0 / 60.0)
 	eq(rig.zoom, 1.0, "途中で引き 0 にすると、その場で倍率 1")
+	return true
+
+
+func test_shake_zero_and_flash_off() -> bool:
+	# 共通 §4: 揺れ 0 ならカメラのずれはいつも (0, 0)、光を切ったら光る敵を持たない。普通なら揺れて光る
+	var events := [{"type": "cut", "enemy": 1, "tier": 3}, {"type": "bounce_off", "enemy": 2}, {"type": "hurt", "hp": 2}]
+	var on := Fx.new()
+	var off := Fx.new()
+	off.shake_scale = 0.0
+	off.flash_on = false
+	for e: Dictionary in events:
+		on.on_event(e, 1000)
+		off.on_event(e, 1000)
+	var moved := false
+	for ms in range(1000, 1000 + int(B.SHAKE_MS) + 50, 5):
+		eq(off.offset(ms), Vector2.ZERO, "揺れ 0 でずれない(%d ms)" % ms)
+		eq(off.flash_ids(ms), [], "光を切ったら光らない")
+		moved = moved or on.offset(ms) != Vector2.ZERO
+	ok(moved, "揺れが普通なら揺れる")
+	eq(on.flash_ids(1010), [1, 2], "斬った敵と跳ね返した敵が光る")
+	eq(on.flash_ids(1000 + B.FLASH_MS), [], "FLASH_MS で消える")
+	var half := Fx.new()
+	half.shake_scale = B.SHAKE_LEVELS["half"]
+	half.on_event(events[2], 1000)
+	ok(half.offset(1001).length() <= B.SHAKE_HURT * 0.5 * 1.5 + 1.0, "半分の揺れは小さい")
+	return true
+
+
+func test_room_names_match_rooms() -> bool:
+	eq(S.ROOM_NAMES.size(), Store.ROOMS.size(), "部屋の名前が部屋の数だけ")
+	return true
+
+
+func test_main_plays_enemy_rooms() -> bool:
+	# 敵の部屋を画面ごと動かす: 走って跳んで斬るボタンを押し、出来事を画面に渡して描く(スクリプトエラーが出ないこと)
+	var main: Node = MainScene.instantiate()
+	_root().add_child(main)
+	for n in range(Store.TUNING_ROOMS + 1, Store.ROOMS.size() + 1):
+		main.load_room(n)
+		var seen := {}
+		for i in 900:
+			var inp := {"move_x": 1.0, "move_y": 0.0, "aim_dir": Vector2.ZERO, "jump": i % 90 < 20,
+				"tether": false, "slash": i % 30 == 0}
+			main.world.step(inp)
+			var evs: Array = main.world.events()
+			for e: Dictionary in evs:
+				seen[e["type"]] = true
+			main._handle(evs)
+			if i % 2 == 0:
+				main._show(1.0 / 60.0)
+		ok(seen.has("telegraph") or seen.has("cut") or seen.has("bounce_off"), "部屋 %d で敵と何か起きた: %s" % [n, seen.keys()])
+	main.free()
+	return true
+
+
+func test_hp_and_enemy_knobs_reach_core() -> bool:
+	# つまみの体力を上げて部屋を読み直すと、始めから満タン(その値)。敵の値のつまみも core に届く
+	var main: Node = MainScene.instantiate()
+	_root().add_child(main)
+	main.toggle_tuning()
+	main.panel.sliders["PLAYER_HP"].value = 5.0
+	main.panel.sliders["GRUNT_SPEED"].value = 200.0
+	main.load_room(Store.TUNING_ROOMS + 1)
+	eq(main.world.hp, 5, "体力 5 で始まる")
+	eq(main.world.snapshot()["player"]["hp"], 5, "snapshot の体力")
+	eq(main.world.tuning["GRUNT_SPEED"], 200.0, "敵の値も core に届く")
+	main.panel.sliders["PLAYER_HP"].value = 2.0
+	eq(main.world.hp, 2, "遊んでいる途中で下げたら、その値まで")
+	main.free()
 	return true

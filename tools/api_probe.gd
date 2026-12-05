@@ -1,6 +1,6 @@
 # このプロジェクトで使う Godot の API 名が、この版の ClassDB に実在するかを確かめて印字する(仕様書 §0「推測で書かない」)。
 # 実行: python tools/gd.py run res://tools/api_probe.gd   全部あれば API_OK、無ければ MISSING の行と終了コード 1。
-# 写し元: knock-chain の tools/api_probe.gd(コミット 242bcba)。調べる名前はこのゲームの Phase 0・Phase 1 で使う物。
+# 写し元: knock-chain の tools/api_probe.gd(コミット 242bcba)。調べる名前はこのゲームの Phase 0〜2 で使う物。
 # クラスでない物(String・Vector2 の関数、全体の定数)は _builtins() の中で実際に呼ぶ(無ければこの台本が読めず API_OK が出ない)。
 extends SceneTree
 
@@ -13,8 +13,8 @@ const METHODS := {
 	"RegEx": ["create_from_string", "search_all"],
 	"SceneTree": ["create_timer", "quit"],
 	"OS": ["get_cmdline_user_args", "get_cmdline_args", "is_debug_build"],
-	"CanvasItem": ["draw_line", "draw_rect", "draw_circle", "draw_arc", "queue_redraw", "get_global_mouse_position",
-		"get_viewport_rect"],
+	"CanvasItem": ["draw_line", "draw_rect", "draw_circle", "draw_arc", "draw_colored_polygon", "queue_redraw",
+		"get_global_mouse_position", "get_viewport_rect"],
 	"Control": ["set_anchors_preset", "get_global_rect", "grab_focus", "release_focus", "has_focus", "add_theme_font_size_override", "add_theme_color_override"],
 	"InputMap": ["add_action", "erase_action", "has_action", "action_add_event"],
 	"Input": ["is_action_pressed", "is_action_just_pressed", "get_axis", "get_vector"],
@@ -30,18 +30,18 @@ const METHODS := {
 	"ResourceLoader": ["exists"],
 	"AudioStreamPlayer": ["play"],
 	"Engine": ["get_process_frames", "get_main_loop"],
-	"Time": ["get_ticks_usec"],
+	"Time": ["get_ticks_usec", "get_ticks_msec"],
 	"PackedScene": ["instantiate"],
 }
 const PROPS := {
 	"AnimatedSprite2D": ["sprite_frames", "centered", "offset", "flip_h", "frame", "animation"],
 	"AtlasTexture": ["atlas", "region"],
 	"Label": ["text", "horizontal_alignment", "autowrap_mode"],
-	"Camera2D": ["zoom", "limit_left", "limit_top", "limit_right", "limit_bottom"],
+	"Camera2D": ["zoom", "offset", "limit_left", "limit_top", "limit_right", "limit_bottom"],
 	"Line2D": ["width", "default_color", "joint_mode", "begin_cap_mode", "end_cap_mode"],
 	"Range": ["min_value", "max_value", "step", "value"],
 	"Control": ["focus_mode", "custom_minimum_size", "size_flags_horizontal", "size_flags_vertical", "tooltip_text",
-		"mouse_filter", "offset_left"],
+		"mouse_filter", "offset_left", "size"],
 	"ScrollContainer": ["horizontal_scroll_mode"],
 	"GridContainer": ["columns"],
 	"LineEdit": ["placeholder_text", "text"],
@@ -73,6 +73,10 @@ func _builtins() -> void:
 		JOY_AXIS_TRIGGER_RIGHT, Control.PRESET_RIGHT_WIDE, Control.FOCUS_NONE, Control.SIZE_EXPAND_FILL,
 		ScrollContainer.SCROLL_MODE_DISABLED, TextServer.AUTOWRAP_ARBITRARY, Line2D.LINE_JOINT_ROUND, Line2D.LINE_CAP_ROUND]
 	var _r := Rect2(0, 0, 1, 1).intersects(Rect2()) or Rect2().has_point(Vector2.ZERO)
+	var _p2 := [KEY_0, KEY_6, KEY_9, KEY_MINUS, MOUSE_BUTTON_RIGHT, JOY_BUTTON_X, HORIZONTAL_ALIGNMENT_CENTER]
+	var _c := Rect2().get_center() + Rect2().end + Vector2.ONE.round() + Vector2.ONE.rotated(0.1)
+	var _a := [1, 2].slice(1).size() + [1].count(1) + int(sin(0.0)) + int(TAU) + maxi(0, 1) + mini(0, 1)
+	var _col := Color("#FFFFFF").lerp(Color(), 0.5)
 
 
 func _initialize() -> void:

@@ -1,4 +1,4 @@
-# §8.2 の材料を窓なしで測る: bot で動きの部屋 5 つを遊び、world.step() 1 回の時間(中央値・99%・最大)と、
+# §8.2 の材料を窓なしで測る: bot で全部の部屋(動きの部屋 5 つと敵の部屋 6 つ)を遊び、world.step() 1 回の時間(中央値・99%・最大)と、
 # 出た速さの最大・段ごとの tick・空中の最長を部屋ごとに印字する。手触りは測らない(依頼者の調整の会)。
 # 実行: python tools/gd.py run res://tools/bench_step.gd
 extends SceneTree
@@ -11,7 +11,7 @@ const TICKS := 3000
 
 func _initialize() -> void:
 	var all: Array = []
-	for n in [1, 2, 3, 4, 5]:
+	for n in range(1, Store.ROOMS.size() + 1):
 		var c := Store.load_room(n)
 		var w := World.new(c, 1)
 		var bot := Bot.new(c)

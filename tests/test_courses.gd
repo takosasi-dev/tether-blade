@@ -1,4 +1,4 @@
-# 面の json の検査(§9.8・AC-2): 同梱の動きの部屋 5 つが通る。壊した json は、それぞれの理由で落ちる。
+# 面の json の検査(§9.8・AC-2): 同梱の部屋(動きの部屋 5 つ・敵の部屋 6 つ)が通る。壊した json は、それぞれの理由で落ちる。
 extends "res://tests/suite.gd"
 
 const B := preload("res://core/balance.gd")
@@ -9,11 +9,26 @@ func _good() -> Dictionary:
 	return {"version": 1, "id": "x", "width": 2000, "height": 1440,
 		"solids": [[0, 1320, 2000, 120]],
 		"anchors": [{"id": 1, "pos": [600, 800]}, {"id": 2, "pos": [1000, 800]}],
-		"enemies": [], "pits": [], "checkpoints": [[300, 1320]], "goal": [1900, 1320]}
+		"enemies": [{"id": 1, "kind": "grunt", "pos": [800, 1280]}], "pits": [[1500, 1340, 100, 80]],
+		"checkpoints": [[300, 1320], [1200, 1320]], "goal": [1900, 1320], "grade": {"s_ticks": 100, "a_ticks": 200, "s_cuts": 1}}
 
 
 func test_bundled_rooms_pass() -> bool:
-	eq(Store.ROOMS.size(), 5, "動きの部屋は 5 つ(§9.7)")
+	eq(Store.TUNING_ROOMS, 5, "動きの部屋は 5 つ(§9.7)")
+	eq(Store.ROOMS.size(), 5 + B.ENEMY.size(), "敵の部屋は種類ごとに 1 つ")
+	for n in Store.TUNING_ROOMS:
+		eq(Store.load_room(n + 1)["enemies"], [], "動きの部屋 %d に敵は居ない(FR-20)" % (n + 1))
+	var kinds: Array = []
+	for n in range(Store.TUNING_ROOMS + 1, Store.ROOMS.size() + 1):
+		var c := Store.load_room(n)
+		var ks: Array = c["enemies"].map(func(e: Dictionary) -> String: return e["kind"])
+		ok(ks.size() > 0 and ks.all(func(k: String) -> bool: return k == ks[0]), "敵の部屋 %d は 1 種類だけ" % n)
+		kinds.append(ks[0])
+		ok(c["checkpoints"].size() >= 2 and c["pits"].size() >= 1, "敵の部屋 %d に 2 つめのチェックポイントと穴" % n)
+	kinds.sort()
+	var all_kinds: Array = B.ENEMY.keys()
+	all_kinds.sort()
+	eq(kinds, all_kinds, "6 種とも部屋がある")
 	for path: String in Store.ROOMS:
 		var r := Store.load_path(path, false, 0.0)
 		eq(r["errors"], [], path)
@@ -31,6 +46,10 @@ func test_good_fixture_passes() -> bool:
 	eq(c["start"], Vector2(300, 1320), "スタートは最初のチェックポイント")
 	eq(c["solids"][0], Rect2(0, 1320, 2000, 120), "壁は Rect2")
 	eq(c["anchors"][1], {"id": 2, "pos": Vector2(1000, 800)}, "杭は {id, pos}")
+	eq(c["enemies"][0], {"id": 1, "kind": "grunt", "pos": Vector2(800, 1280)}, "敵は {id, kind, pos}")
+	eq(c["pits"][0], Rect2(1500, 1340, 100, 80), "穴は Rect2")
+	eq(c["checkpoints"], [Vector2(300, 1320), Vector2(1200, 1320)], "チェックポイント")
+	eq([c["goal"], c["grade"]["s_cuts"]], [Vector2(1900, 1320), 1], "ゴールと評価")
 	return true
 
 
@@ -45,6 +64,14 @@ func test_broken_fixtures_fail() -> bool:
 		"版が違う": func(d: Dictionary) -> void: d["version"] = 2,
 		"欄が無い": func(d: Dictionary) -> void: d.erase("anchors"),
 		"チェックポイントが無い": func(d: Dictionary) -> void: d["checkpoints"] = [],
+		"チェックポイントが逆順": func(d: Dictionary) -> void: d["checkpoints"] = [[1200, 1320], [300, 1320]],
+		"知らない敵": func(d: Dictionary) -> void: d["enemies"][0]["kind"] = "dragon",
+		"重なる敵の id": func(d: Dictionary) -> void: d["enemies"].append({"id": 1, "kind": "flyer", "pos": [900, 1000]}),
+		"部屋の外の敵": func(d: Dictionary) -> void: d["enemies"][0]["pos"] = [2100, 1000],
+		"形の変な穴": func(d: Dictionary) -> void: d["pits"] = [[1500, 1340, 0, 80]],
+		"宙に浮いたゴール": func(d: Dictionary) -> void: d["goal"] = [1900, 1000],
+		"評価が無い": func(d: Dictionary) -> void: d.erase("grade"),
+		"S が A より遅い": func(d: Dictionary) -> void: d["grade"]["s_ticks"] = 300,
 	}
 	for what: String in cases:
 		var d := _good()
