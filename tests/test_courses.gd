@@ -80,3 +80,20 @@ func test_broken_fixtures_fail() -> bool:
 		cases[what].call(d)
 		ok(not Store.validate(d, true, 520.0).is_empty(), "%s が通ってしまう" % what)
 	return true
+
+
+func test_guard_only_under_anchor_in_area_courses() -> bool:
+	# 2026-12-09 の決定: 区域のコースの guard は杭の下(振りの途中)にだけ置く。開発の部屋(見積なし)は平らな所の guard も通す
+	var d := _good()
+	d["enemies"] = [{"id": 1, "kind": "guard", "pos": [1000, 1276]}]
+	eq(Store.validate(d, true, 520.0), [], "杭の真下の guard は通る")
+	d["enemies"] = [{"id": 1, "kind": "guard", "pos": [1600, 1276]}]
+	ok(not Store.validate(d, true, 520.0).is_empty(), "杭の無い所の guard は落ちる")
+	eq(Store.validate(d, false, 0.0), [], "開発の部屋では落とさない")
+	d["enemies"] = [{"id": 1, "kind": "guard", "pos": [1000, 1400]}]
+	d["height"] = 1440
+	ok(not Store.validate(d, true, 520.0).is_empty(), "杭から刺せる距離より遠い guard は落ちる")
+	for a in Store.AREA_COURSES.size():
+		for n in range(1, Store.AREA_COURSES[a].size() + 1):
+			eq(Store.load_course(a + 1, n)["errors"], [], "%d-%d" % [a + 1, n])
+	return true

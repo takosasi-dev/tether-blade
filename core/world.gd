@@ -132,7 +132,7 @@ func _hurts() -> void:
 		return
 	var me := mover.box()
 	var hit := enemies.any(func(e: Kinds.Enemy) -> bool: return Kinds.attack_hits(e, me, tuning))
-	hit = hit or (boss != null and boss.attack_hits(me, course["height"]))
+	hit = hit or (boss != null and boss.attack_hits(me, Rect2(0, 0, course["width"], course["height"])))
 	var kept: Array = []
 	for b: Dictionary in bullets:
 		if Kinds.bullet_hits(b, me, tuning):
@@ -170,6 +170,11 @@ func _progress() -> void:
 	if me.position.y > course["height"] + B.FALL_MARGIN or course["pits"].any(func(p: Rect2) -> bool: return p.intersects(me)):
 		_events.append({"type": "fall"})
 		mover.reset_at(cps[checkpoint])
+
+
+## 止めの間か、止めの間に押した物がまだ効いていない(次の step でその tick の狙いが効き得る。ゴーストの記録が見る)。
+func press_pending() -> bool:
+	return hitstop_left > 0 or not _latched.is_empty()
 
 
 func events() -> Array:

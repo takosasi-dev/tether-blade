@@ -1,7 +1,7 @@
 # --smoke(§9.10・共通 §3): 窓なしで、画面を本物の入力(マウスの左クリック・ゲームパッドの A・B・十字キー・動作)で通す。
 # タイトル(マウスで「はじめる」)→ 区域選択 → 1-1 を bot で遊ぶ → 結果 → 保存される → 次のコース → 一時停止と続ける → 窓から離れて自動で止まる →
 # 区域選択 → タイトル → 設定(音量・揺れ・白い光(マウス)・カメラの引きを変えて保存される)→ 一時停止から設定を変えてその場で効く →
-# ボスを bot で倒して区域 2 が開く → 開発の部屋を data/smoke.json の入力の列で流す(敵 6 種が描かれる・調整画面はデバッグの exe だけ)。全部通れば SMOKE_OK。
+# 区域 1〜4 の最初のコースとボスを bot で通して区域 4 まで開く(曲・ゴースト)→ 開発の部屋を data/smoke.json の入力の列で流す(敵 6 種が描かれる・調整画面はデバッグの exe だけ)。全部通れば SMOKE_OK。
 extends Node
 
 const B := preload("res://core/balance.gd")
@@ -152,7 +152,7 @@ func _settings() -> bool:
 	s.camera.grab_focus()
 	await _pad(JOY_BUTTON_DPAD_LEFT)
 	var st: Dictionary = _saved().get("settings", {})
-	var want := {"sfx": B.DEFAULT_SFX - B.SFX_STEP, "shake": B.SHAKE_ORDER[1], "flash": false, "camera": B.DEFAULT_CAMERA - B.CAMERA_STEP}
+	var want := {"sfx": B.DEFAULT_SFX - B.SFX_STEP, "shake": B.SHAKE_ORDER[1], "flash": false, "camera": B.DEFAULT_CAMERA - B.CAMERA_STEP, "ghost": true}
 	var saved_ok := st.size() == want.size() and want.keys().all(func(k: String) -> bool:
 		return is_equal_approx(float(st[k]), float(want[k])) if want[k] is float else st[k] == want[k])
 	print("SMOKE settings saved=%s want=%s bus_db=%.1f" % [st, want, AudioServer.get_bus_volume_db(0)])
@@ -173,25 +173,39 @@ func _settings() -> bool:
 	return saved_ok and closed and from_pause and cam == 0.0 and shake == B.SHAKE_LEVELS[B.SHAKE_ORDER[1]]
 
 
-## ボスを bot で倒す → 結果 → 区域 2 が開いたと保存される。ボスが描かれた。
+## 区域 1〜4 を順に: 最初のコースを bot で → ボスを bot で倒す → 次の区域が開いたと保存される(区域 4 のボスは何も開けない)。
+## どのコースでも区域の曲が鳴っている(読めた・再生中)・ボスが描かれた。1-1 は前の流しで残ったゴーストが一緒に走って描かれる(FR-27)。
 func _boss() -> bool:
+	var all_ok := true
 	main.bot_play = true
-	main.start_course(1, 7)
-	var v: Node2D = main.course_view
-	var got := {}  # 済んだ時に、画面が消える前に控える
-	v.finished.connect(func(_info: Dictionary) -> void:
-		got["drawn"] = v.view.kinds_drawn.keys().filter(func(k: String) -> bool: return k.begins_with("boss_1:"))
-		got["hits"] = v.seen.has("boss_hit") and v.seen.has("boss_down"))
-	var result := await _wait(func() -> bool: return main.screen is Result, B.SMOKE_WAIT_SECONDS)
-	var cleared := got.has("drawn")
-	var drawn: Array = got.get("drawn", [])
-	var hits: bool = got.get("hits", false)
+	for a in range(1, B.AREAS + 1):
+		var got := {}  # 済んだ時に、画面が消える前に控える
+		for n: int in [1, 7]:
+			main.start_course(a, n)
+			var v: Node2D = main.course_view
+			var song: bool = v.bgm.stream != null and v.bgm.playing
+			var ghost_on: bool = v.ghost_world != null
+			var boss := "boss_%d:" % a
+			v.finished.connect(func(_info: Dictionary) -> void:
+				got["song_%d" % n] = song
+				got["ghost_%d" % n] = ghost_on and v.ghost_at > 0
+				got["drawn"] = v.view.kinds_drawn.keys().filter(func(k: String) -> bool: return k.begins_with(boss))
+				got["hits"] = v.seen.has("boss_hit") and v.seen.has("boss_down"))
+			var done := await _wait(func() -> bool: return main.screen is Result, B.SMOKE_WAIT_SECONDS)
+			got["result_%d" % n] = done
+			if done and n == 7:
+				got["opened"] = main.screen.info["rec"]["opened_area"]
+		var areas: int = int(_saved().get("areas_open", 1))
+		var want_open := a + 1 if a < B.AREAS else 0
+		var ok_area: bool = got.get("result_1", false) and got.get("result_7", false) and got.get("song_1", false) and got.get("song_7", false) 			and got.get("hits", false) and not got.get("drawn", []).is_empty() and got.get("opened", -1) == want_open and areas == mini(a + 1, B.AREAS)
+		if a == 1:
+			ok_area = ok_area and got.get("ghost_1", false) and FileAccess.file_exists(main.save.ghost_path("1-1"))
+		print("SMOKE area=%d first=%s boss=%s song=%s,%s ghost_1-1=%s hits=%s opened_area=%d saved_areas=%d drawn=%s" % [a, got.get("result_1"),
+			got.get("result_7"), got.get("song_1"), got.get("song_7"), got.get("ghost_1"), got.get("hits"), got.get("opened", -1), areas,
+			",".join(got.get("drawn", []))])
+		all_ok = all_ok and ok_area
 	main.bot_play = false
-	var opened: int = main.screen.info["rec"]["opened_area"] if result else 0
-	var areas: int = int(_saved().get("areas_open", 1))
-	drawn.sort()
-	print("SMOKE boss cleared=%s hits=%s result=%s opened_area=%d saved_areas=%d drawn=%s" % [cleared, hits, result, opened, areas, ",".join(drawn)])
-	return cleared and hits and result and opened == 2 and areas == 2 and not drawn.is_empty()
+	return all_ok
 
 
 ## 開発の部屋(動きの部屋と敵の部屋)を data/smoke.json の入力の列で流し、流しごとに期待した出来事が出て、敵 6 種が描かれる。

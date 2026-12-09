@@ -1,4 +1,4 @@
-# 保存の読み書き(§9.10・共通 §3): user://save.json。区域の解放・コースごとの評価と一番の時間・設定・キーの割り当て。
+# 保存の読み書き(§9.10・共通 §3): user://save.json。区域の解放・コースごとの評価と一番の時間・設定・キーの割り当て(ゴーストの置き場もここが決める)。
 # 読めない・形が違う時は壊れた物を save.broken.json に退避し、新しい save.json で始める(共通 §3)。書けなくても止めない。
 # 写し元: parry-storm の save/save_store.gd(コミット c62babb)。面 → コース、判定のずれを外し、カメラの引きの強さを足した。
 extends RefCounted
@@ -23,7 +23,7 @@ func _init(p_path: String = PATH) -> void:
 
 static func defaults() -> Dictionary:
 	return {"version": VERSION, "areas_open": 1, "courses": {},
-		"settings": {"sfx": B.DEFAULT_SFX, "shake": "full", "flash": true, "camera": B.DEFAULT_CAMERA}, "keymap": {}}
+		"settings": {"sfx": B.DEFAULT_SFX, "shake": "full", "flash": true, "camera": B.DEFAULT_CAMERA, "ghost": true}, "keymap": {}}
 
 
 ## 退避する先(save.json → save.broken.json)。
@@ -70,6 +70,8 @@ static func parse(text: String) -> Variant:
 			out["settings"]["shake"] = se["shake"]
 		if se.get("flash") is bool:
 			out["settings"]["flash"] = se["flash"]
+		if se.get("ghost") is bool:  # Phase 4 で足した(無い古い保存は既定のあり)
+			out["settings"]["ghost"] = se["ghost"]
 		if _is_num(se.get("camera")):
 			out["settings"]["camera"] = clampf(float(se["camera"]), 0.0, 1.0)
 	var km: Variant = v.get("keymap")
@@ -118,6 +120,12 @@ func record_course(course_id: String, grade: String, ticks: int, is_boss: bool, 
 		out["opened_area"] = area + 1
 	save_data()
 	return out
+
+
+## ゴースト(FR-27)の置き場: save.json の隣の ghosts/<コース>.bin(§9.10)。smoke・テストの別の保存は <名前>_ghosts/ に分ける。
+func ghost_path(course_id: String) -> String:
+	var base := path.get_file().get_basename()
+	return path.get_base_dir().path_join("ghosts" if base == "save" else base + "_ghosts").path_join(course_id + ".bin")
 
 
 func areas_open() -> int:

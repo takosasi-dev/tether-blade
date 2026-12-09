@@ -19,6 +19,7 @@ const KeysView := preload("res://ui/keys_view.gd")
 const Bot := preload("res://tests/bot.gd")
 const BossBot := preload("res://tests/boss_bot.gd")
 const Smoke := preload("res://ui/smoke.gd")
+const Ghost := preload("res://core/ghost.gd")
 
 const MENU_LAYER := 10  # コースの HUD(CanvasLayer 1)より上
 const SMOKE_SAVE := "user://smoke_save.json"  # --smoke は手元の保存に触らない(毎回消して決まった状態から)
@@ -37,6 +38,10 @@ func _ready() -> void:
 	var smoke := "--smoke" in Array(OS.get_cmdline_user_args()) + Array(OS.get_cmdline_args())
 	if smoke and FileAccess.file_exists(SMOKE_SAVE):
 		DirAccess.remove_absolute(SMOKE_SAVE)
+	if smoke and DirAccess.dir_exists_absolute(Save.new(SMOKE_SAVE).ghost_path("x").get_base_dir()):  # smoke のゴーストも毎回消す
+		var gdir := Save.new(SMOKE_SAVE).ghost_path("x").get_base_dir()
+		for f: String in DirAccess.get_files_at(gdir):
+			DirAccess.remove_absolute(gdir.path_join(f))
 	menus = CanvasLayer.new()
 	menus.layer = MENU_LAYER
 	add_child(menus)
@@ -105,6 +110,11 @@ func start_course(area: int, number: int) -> void:
 		return
 	var v: Node2D = CourseView.new()
 	v.course_data = got["course"]
+	v.area = area
+	v.ghost_sig = Ghost.signature(Store.course_text(area, number))
+	var ghost: Variant = Ghost.load_file(save.ghost_path(got["course"]["id"]), v.ghost_sig)
+	if ghost != null:
+		v.ghost_inputs = ghost
 	if bot_play:
 		v.bot = BossBot.new(got["course"]) if got["course"]["boss"] != null else Bot.new(got["course"])
 		v.steps_per_frame = B.SMOKE_STEPS_PER_FRAME
@@ -119,6 +129,7 @@ func _on_course_finished(info: Dictionary) -> void:
 	var c: Dictionary = course_view.world.course
 	var is_boss: bool = c["boss"] != null
 	var rec: Dictionary = save.record_course(c["id"], info["grade"], int(info["ticks"]), is_boss, course_at["area"])
+	save_ghost(c["id"])
 	var r := Result.new()
 	r.info = info.duplicate()
 	r.info.merge({"id": c["id"], "area": course_at["area"], "number": course_at["number"], "rec": rec})
@@ -128,6 +139,19 @@ func _on_course_finished(info: Dictionary) -> void:
 		else:
 			show_area(int(arg)))
 	_set_screen(r)
+
+
+## 今の走りが、残っているゴーストより速ければ(無ければ)書く(FR-27: 一番速かった走り。評価ではなく時間で比べる)。
+## 調整画面を開いた走りは、調整値が違うかもしれないので残さない。
+func save_ghost(course_id: String) -> bool:
+	var v := course_view
+	if v.recorder == null or v.panel != null:
+		return false
+	var path := save.ghost_path(course_id)
+	var old := Ghost.peek_ticks(path, v.ghost_sig)
+	if old >= 0 and old <= v.recorder.ticks:
+		return false
+	return v.recorder.save_file(path, v.ghost_sig)
 
 
 # ---------- 重ねる画面 ----------

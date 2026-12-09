@@ -1,4 +1,4 @@
-# 設定の画面(FR-22・FR-23): 効果音の音量・画面の揺れ(普通・半分・なし)・白い光・カメラの引きの強さ(0〜1)、キーの割り当てへ。
+# 設定の画面(FR-22・FR-23・FR-27): 音量・画面の揺れ(普通・半分・なし)・白い光・ゴースト・カメラの引きの強さ(0〜1)、キーの割り当てへ。
 # 変えたらすぐ保存し、changed で main に知らせてすぐ効かせる。音量と引きはつまみ(マウスで引く・選んで左右)、揺れは押すたびに替わる札、光は入り切り。
 # Esc・B・もどるで閉じる。写し元: parry-storm の ui/settings.gd(コミット c62babb)。判定のずれとタイミング合わせを外し、カメラの引きを足した。
 extends Control
@@ -15,6 +15,7 @@ var sfx: HSlider
 var shake: Button
 var flash: CheckButton
 var camera: HSlider
+var ghost: CheckButton
 var _sfx_label: Label
 var _camera_label: Label
 
@@ -43,11 +44,18 @@ func _ready() -> void:
 	flash.toggled.connect(func(on: bool) -> void: _put("flash", on))
 	grid.add_child(flash)
 	grid.add_child(Control.new())
+	_name(grid, S.SET_GHOST)
+	ghost = CheckButton.new()
+	ghost.focus_mode = Control.FOCUS_ALL
+	ghost.button_pressed = bool(st["ghost"])
+	ghost.toggled.connect(func(on: bool) -> void: _put("ghost", on))
+	grid.add_child(ghost)
+	grid.add_child(Control.new())
 	camera = _slider(grid, S.SET_CAMERA, B.CAMERA_STEP, float(st["camera"]))
 	_camera_label = _value_label(grid)
 	camera.value_changed.connect(func(v: float) -> void: _put("camera", snappedf(v, B.CAMERA_STEP)))
-	Kit.label(self, S.SET_CAMERA_NOTE, Vector2(0, 400), 18, Kit.C_DIM)
-	var box := Kit.menu(self, Vector2(440, 470), 400)
+	Kit.label(self, S.SET_CAMERA_NOTE, Vector2(0, 450), 18, Kit.C_DIM)
+	var box := Kit.menu(self, Vector2(440, 500), 400)
 	Kit.button(box, S.SET_KEYS, func() -> void: chose.emit("keys", null))
 	Kit.button(box, S.BACK_BUTTON, func() -> void: chose.emit("back", null))
 	_refresh_labels()
@@ -97,6 +105,7 @@ func _refresh_labels() -> void:
 	_sfx_label.text = S.percent(float(st["sfx"]))
 	shake.text = S.SHAKE_NAMES[st["shake"]]
 	flash.text = S.ON if st["flash"] else S.OFF
+	ghost.text = S.ON if st["ghost"] else S.OFF
 	_camera_label.text = S.percent(float(st["camera"]))
 
 

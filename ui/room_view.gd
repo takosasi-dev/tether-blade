@@ -159,39 +159,73 @@ func _draw_enemy(e: Dictionary, me: Vector2, white: bool) -> void:
 					draw_line(p + d * s["w"] / 2, p + d * s["spike_r"], hit, 4.0)
 
 
-## ボス(形だけ。絵は Phase 5): 体の箱・体の杭への柱・弱点(開いている間は光る)・予兆(扇の線・柱の枠)・柱。
+## ボス(形だけ。絵は Phase 5): 体(箱・鐘・歯車。傾きごと回す)・体の杭への柱・弱点(開いている間は光る)・
+## 予兆(扇の線・全方向の線・柱の枠・帯の枠)・柱と帯。
 func _draw_boss(bs: Dictionary, white: bool) -> void:
 	var c: Dictionary = B.BOSS[bs["kind"]]
 	kinds_drawn["%s:%s" % [bs["kind"], bs["state"]]] = true
 	var p: Vector2 = bs["pos"]
+	var rot: float = bs.get("rot", 0.0)
 	var blink := sin(_clock * 30.0) > 0.0
 	var tele := Color(Kit.TELEGRAPH)
 	if bs["state"] == "down":
 		return
-	var r := Rect2(p - Vector2(c["w"], c["h"]) / 2, Vector2(c["w"], c["h"]))
 	var col := Color(Kit.FLASH) if white else Color(Kit.BOSS_BODY)
 	if bs["state"] == "tele" and blink and not white:
 		col = col.lerp(tele, 0.5)
 	if bs["state"] == "stagger" and blink:
 		col = col.lerp(Color(Kit.FLASH), 0.4)
-	draw_rect(r, col)
-	draw_rect(r, Color(Kit.BOSS_LINE), false, 3.0)
+	var line := Color(Kit.BOSS_LINE)
+	var hw: float = c["w"] / 2.0
+	var hh: float = c["h"] / 2.0
+	draw_set_transform(p, rot)
+	match str(c.get("shape", "box")):
+		"bell":
+			var bell := PackedVector2Array([Vector2(-hw * 0.45, -hh), Vector2(hw * 0.45, -hh), Vector2(hw, hh), Vector2(-hw, hh)])
+			draw_colored_polygon(bell, col)
+			draw_polyline(bell + PackedVector2Array([bell[0]]), line, 3.0)
+		"gear":
+			for i in 12:
+				var d := Vector2.RIGHT.rotated(TAU * i / 12.0)
+				draw_line(d * hw * 0.8, d * hw, line, 18.0)
+			draw_circle(Vector2.ZERO, hw * 0.8, col)
+			draw_arc(Vector2.ZERO, hw * 0.8, 0.0, TAU, 48, line, 3.0)
+		_:
+			draw_rect(Rect2(-hw, -hh, c["w"], c["h"]), col)
+			draw_rect(Rect2(-hw, -hh, c["w"], c["h"]), line, false, 3.0)
 	for off: Array in c["anchors"]:
-		draw_line(p + Vector2(off[0], 0), p + Vector2(off[0], off[1]), Color(Kit.BOSS_LINE), 6.0)
+		draw_line(Vector2(off[0], off[1]) * 0.5, Vector2(off[0], off[1]), line, 6.0)
+	draw_set_transform(Vector2.ZERO, 0.0)
 	var core: Vector2 = bs["core"]
 	draw_circle(core, c["core_r"], Color(Kit.CORE_OPEN) if bs["core_open"] else Color(Kit.CORE_SHUT))
-	draw_arc(core, c["core_r"], 0.0, TAU, 32, Color(Kit.BOSS_LINE), 3.0)
-	if bs["attack"] == "fan" and bs["state"] == "tele":
-		var n: int = c["fan_count"]
-		for i in n:
-			var a := deg_to_rad(c["fan_spread_deg"]) * (i - (n - 1) / 2.0) / maxf(1.0, (n - 1) / 2.0)
-			draw_line(core, core + bs["aim"].rotated(a) * 220.0, Color(tele, 0.8 if blink else 0.35), 2.0)
-	elif bs["attack"] == "beam":
-		var beam := Rect2(core.x - c["beam_w"] / 2.0, core.y, c["beam_w"], float(course["height"]) - core.y)
-		if bs["state"] == "tele":
-			draw_rect(beam, Color(tele, 0.9 if blink else 0.3), false, 4.0)
-		elif bs["state"] == "attack":
-			draw_rect(beam, Color(Kit.ATTACK, 0.7))
+	draw_arc(core, c["core_r"], 0.0, TAU, 32, line, 3.0)
+	var tele_on: bool = bs["state"] == "tele"
+	var tc := Color(tele, 0.8 if blink else 0.35)
+	match str(bs["attack"]):
+		"fan":
+			if tele_on:
+				var n: int = c["fan_count"]
+				for i in n:
+					var a := deg_to_rad(c["fan_spread_deg"]) * (i - (n - 1) / 2.0) / maxf(1.0, (n - 1) / 2.0)
+					draw_line(core, core + bs["aim"].rotated(a) * 220.0, tc, 2.0)
+		"ring":
+			if tele_on:
+				var n: int = c["ring_count"]
+				for i in n:
+					var d := Vector2.RIGHT.rotated(TAU * i / n)
+					draw_line(core + d * c["core_r"], core + d * 160.0, tc, 2.0)
+		"beam":
+			var beam := Rect2(core.x - c["beam_w"] / 2.0, core.y, c["beam_w"], float(course["height"]) - core.y)
+			if tele_on:
+				draw_rect(beam, Color(tele, 0.9 if blink else 0.3), false, 4.0)
+			elif bs["state"] == "attack":
+				draw_rect(beam, Color(Kit.ATTACK, 0.7))
+		"sweep":
+			var band := Rect2(0.0, core.y - c["sweep_h"] / 2.0, float(course["width"]), c["sweep_h"])
+			if tele_on:
+				draw_rect(band, Color(tele, 0.9 if blink else 0.3), false, 4.0)
+			elif bs["state"] == "attack":
+				draw_rect(band, Color(Kit.ATTACK, 0.7))
 
 
 func _draw_body(kind: String, p: Vector2, c: Color) -> void:

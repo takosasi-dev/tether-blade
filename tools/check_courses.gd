@@ -18,7 +18,7 @@ func _initialize() -> void:
 			var got := Store.load_course(a + 1, n)
 			var line := ", ".join(got["errors"])
 			if got["errors"].is_empty():
-				var r := Area.play(n) if a == 0 else {}
+				var r := Area.play(n, a + 1)
 				var w: RefCounted = r.get("world")
 				var cleared: bool = w != null and w.state() == "clear"
 				line = "bot %s tick=%d 評価=%s" % ["clear" if cleared else "NG", w.tick if w != null else 0, w.result.get("grade", "-") if w != null else "-"]

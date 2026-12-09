@@ -2,7 +2,7 @@
 Godot の場所は環境変数 GODOT、Blender は BLENDER(無ければ PATH の godot / blender)。user:// は build/appdata に分ける。
 写し元: knock-chain の tools/gd.py(コミット 242bcba)。名前を TetherBlade にし、Phase 1 で調整画面つきのデバッグの書き出しを足した。
 
-    python tools/gd.py import
+    python tools/gd.py import          (曲 audio/bgm/*.wav が無ければ、import・test・export・run の前に tools/gen_bgm.py で作る)
     python tools/gd.py test [test_core ...]
     python tools/gd.py export          build/TetherBlade.exe を作る(リリース。調整画面は開けない)
     python tools/gd.py export debug    build/TetherBlade_tuning.exe を作る(デバッグ。F1 で調整画面)
@@ -57,12 +57,26 @@ def godot(args: list[str], timeout: int = 600, need: bytes = b"") -> int:
     return _run([GODOT, "--headless", "--path", str(ROOT), *args], timeout, need)
 
 
+BGM = [ROOT / "audio" / "bgm" / f"area{a}.wav" for a in range(1, 5)]  # 曲は git に入れない(tools/gen_bgm.py で作る)
+
+
+def ensure_bgm() -> int:
+    """曲が無ければ作って取り込む(まっさらな clone から test・export・smoke が通るように)。"""
+    if all(p.exists() for p in BGM):
+        return 0
+    code = _run([sys.executable, str(ROOT / "tools" / "gen_bgm.py")], 600)
+    return code or godot(["--import"])
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if len(sys.argv) < 2:
         print(__doc__)
         return 2
     cmd, rest = sys.argv[1], sys.argv[2:]
+    if cmd in ("import", "test", "export", "run") and ensure_bgm() != 0:
+        print("曲を作れなかった")
+        return 1
     if cmd == "import":
         return godot(["--import"])
     if cmd == "test":

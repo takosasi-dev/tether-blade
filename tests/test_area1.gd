@@ -1,5 +1,5 @@
-# 区域 1 のコースの試験(§12 Phase 3・AC-2・AC-11 の区域 1): コース 6 + ボス 1 があり、全部が検査(刺せる距離の見積つき)を通る・
-# bot が既定の値で全部を最後まで遊べる・1-1 は §1 の 4 区間の順に教える(下は床、区間 3 の敵は動かない、硬さ 3 は床の上で跳ね返される)・
+# 区域のコースの試験(§12 Phase 3・4・AC-2・AC-11): 区域 1〜4 にコース 6 + ボス 1 があり、全部が検査(刺せる距離の見積つき)を通る・
+# bot が既定の値で全部を最後まで遊べる(区域ごとに 6 種の敵が居る)・1-1 は §1 の 4 区間の順に教える(下は床、区間 3 の敵は動かない、硬さ 3 は床の上で跳ね返される)・
 # 動かない敵(still)は動かず攻撃しない・同じ入力なら同じ snapshot(INV-1)。
 extends "res://tests/suite.gd"
 
@@ -9,12 +9,12 @@ const Store := preload("res://core/course_store.gd")
 const Bot := preload("res://tests/bot.gd")
 const BossBot := preload("res://tests/boss_bot.gd")
 
-const MAX_TICKS := 12000
+const MAX_TICKS := 20000
 
 
-## bot でコース n を遊ぶ。{world, events, inputs}
-static func play(n: int) -> Dictionary:
-	var w := World.new(Store.load_course(1, n)["course"], 1)
+## bot で区域 area のコース n を遊ぶ。{world, events, inputs}
+static func play(n: int, area := 1) -> Dictionary:
+	var w := World.new(Store.load_course(area, n)["course"], 1)
 	var bot: RefCounted = BossBot.new(w.course) if n == Store.COURSES_PER_AREA + 1 else Bot.new(w.course)
 	var evs: Array = []
 	var inputs: Array = []
@@ -32,36 +32,45 @@ static func types(evs: Array, type: String) -> Array:
 	return evs.filter(func(e: Dictionary) -> bool: return e["type"] == type)
 
 
-func test_area1_has_six_courses_and_a_boss() -> bool:
-	var list: Array = Store.AREA_COURSES[0]
-	eq(list.size(), Store.COURSES_PER_AREA + 1, "区域 1 はコース 6 + ボス 1(AC-11)")
-	var ids: Array = []
-	for n in range(1, list.size() + 1):
-		var got := Store.load_course(1, n)
-		eq(got["errors"], [], "1-%d の検査" % n)
-		if got["errors"].is_empty():
-			ids.append(got["course"]["id"])
-			eq(got["course"]["boss"] != null, n == list.size(), "1-%d のボスの有無" % n)
-	eq(ids, ["1-1", "1-2", "1-3", "1-4", "1-5", "1-6", "1-B"], "コースの id")
-	ok(not Store.has_course(2, 1), "区域 2 は Phase 4")
+func test_every_area_has_six_courses_and_a_boss() -> bool:
+	eq(Store.AREA_COURSES.size(), B.AREAS, "区域は 4 つ(§3)")
+	for a in range(1, B.AREAS + 1):
+		var list: Array = Store.AREA_COURSES[a - 1]
+		eq(list.size(), Store.COURSES_PER_AREA + 1, "区域 %d はコース 6 + ボス 1(AC-11)" % a)
+		var ids: Array = []
+		for n in range(1, list.size() + 1):
+			var got := Store.load_course(a, n)
+			eq(got["errors"], [], "%d-%d の検査" % [a, n])
+			if got["errors"].is_empty():
+				ids.append(got["course"]["id"])
+				eq(got["course"]["boss"] != null, n == list.size(), "%d-%d のボスの有無" % [a, n])
+				if n == list.size():
+					eq(got["course"]["boss"]["kind"], "boss_%d" % a, "区域 %d のボス" % a)
+		var want: Array = range(1, 7).map(func(i: int) -> String: return "%d-%d" % [a, i]) + ["%d-B" % a]
+		eq(ids, want, "区域 %d のコースの id" % a)
 	return true
 
 
 func test_bot_clears_every_course() -> bool:
 	var kinds := {}
-	for n in range(1, Store.COURSES_PER_AREA + 2):
-		var r := play(n)
-		var w: World = r["world"]
-		eq(w.state(), "clear", "1-%d を bot が最後まで遊べる(tick %d)" % [n, w.tick])
-		ok(w.result.get("grade", "") in ["S", "A", "B"], "1-%d の評価" % n)
-		ok(w.tick <= int(w.course["grade"]["s_ticks"]), "1-%d: bot の時間 %d は S の時間 %d 以内" % [n, w.tick, w.course["grade"]["s_ticks"]])
-		for e: Dictionary in types(r["events"], "cut"):
-			for foe: Variant in w.enemies:
-				if foe.id == e["enemy"]:
-					kinds[foe.kind] = true
-	var all_kinds: Array = B.ENEMY.keys()
-	for k: String in all_kinds:
-		ok(kinds.has(k), "区域 1 のどこかで bot が %s を斬った" % k)
+	for a in range(1, B.AREAS + 1):
+		var placed := {}
+		for n in range(1, Store.COURSES_PER_AREA + 2):
+			var r := play(n, a)
+			var w: World = r["world"]
+			eq(w.state(), "clear", "%d-%d を bot が最後まで遊べる(tick %d)" % [a, n, w.tick])
+			ok(w.result.get("grade", "") in ["S", "A", "B"], "%d-%d の評価" % [a, n])
+			ok(w.tick <= int(w.course["grade"]["s_ticks"]), "%d-%d: bot の時間 %d は S の時間 %d 以内" % [a, n, w.tick, w.course["grade"]["s_ticks"]])
+			for e: Dictionary in types(r["events"], "cut"):
+				for foe: Variant in w.enemies:
+					if foe.id == e["enemy"]:
+						kinds[foe.kind] = true
+			for foe: Dictionary in w.course["enemies"]:
+				placed[foe["kind"]] = true
+		for k: String in B.ENEMY.keys():
+			ok(placed.has(k), "区域 %d に %s が居る" % [a, k])
+	for k: String in B.ENEMY.keys():
+		ok(kinds.has(k), "どこかで bot が %s を斬った" % k)
 	return true
 
 
@@ -119,10 +128,10 @@ func test_validate_still_and_boss_fields() -> bool:
 
 
 func test_same_inputs_same_snapshots_in_courses() -> bool:
-	for n in [6, 7]:  # 一番長いコースとボス(INV-1)
-		var r := play(n)
-		var again := World.new(Store.load_course(1, n)["course"], 1)
+	for an in [[1, 6], [1, 7], [4, 6], [4, 7]]:  # 区域 1 と 4 の一番長いコースとボス(INV-1)
+		var r := play(an[1], an[0])
+		var again := World.new(Store.load_course(an[0], an[1])["course"], 1)
 		for inp: Dictionary in r["inputs"]:
 			again.step(inp)
-		eq(again.snapshot(), r["world"].snapshot(), "1-%d: 同じ入力の列で最後の snapshot が同じ" % n)
+		eq(again.snapshot(), r["world"].snapshot(), "%d-%d: 同じ入力の列で最後の snapshot が同じ" % an)
 	return true

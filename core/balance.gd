@@ -155,8 +155,14 @@ const ENEMY := {
 # ボス(§9.6・FR-12。Q-5 の「おすすめで作る」で担当が決めた案。依頼者が後で変えられるよう、決まりは全部ここ)。
 # boss_1「浮き砦」: 区域 1 の宙をゆっくり 8 の字に漂う砦。上の左右に杭が 2 本(体と一緒に動く)、下に弱点(核)。
 # 核に段 3(hard)で触れると体力 −1・ひるむ(stagger の間は止まって攻撃しない)・核が閉じる(stagger + core_shut)。段が足りないと跳ね返す。
-# 攻撃は交互に 2 つ: fan = 核から自分へ向けた弾の扇(弾は斬るボタンで消える。扇の間も動く)、beam = 核から真下への柱(予兆と柱の間は止まる)。
-# 体力が angry_hp 以下になると、動きが angry_speed 倍・休みが rest_angry に。体の箱(w・h)は絵だけで、当たりは無い(前を通り抜けられる)。
+# 攻撃は attacks の順にくり返す: fan = 核から自分へ向けた弾の扇、ring = 核から全方向の弾(回ごとに半分ずらす)。弾は斬るボタンで消え、撃つ間も動く。
+# beam = 核から真下への柱、sweep = 核の高さの横一文字の帯(部屋の端から端、上か下へ逃げる)。この 2 つは予兆と攻撃の間は止まる。
+# 体力が angry_hp 以下になると、動きが angry_speed 倍・休みが rest_angry に。体の形(shape・w・h)は絵だけで、当たりは無い(前を通り抜けられる)。
+# 動き: 家から x = amp_x·sin(2π·時計/period_x)、y = amp_y·sin(2π·時計/period_y + phase_y_deg)。傾き = rot_amp_deg·sin(2π·時計/period_x)
+#  + rot_speed_deg·時計(杭と核も一緒に回る)。Phase 4 の 3 体(区域 2〜4、Q-5 の「おすすめで作る」):
+# boss_2「吊り鐘」: 区域 2 の谷に吊られた鐘。振り子のように左右へ振れて(真ん中で低い弧)傾く。上に杭 2 本、口に核。全方向の弾と真下の柱。
+# boss_3「歯車の番人」: 区域 3 の工場の大歯車。ゆっくり回り、縁の杭 3 本も回る。核は真ん中(縁の杭から糸の長さ = 半径で振ると通る)。横の帯と扇。
+# boss_4「空の城主」: 区域 4 の最後。速い 8 の字で少し傾く。杭 3 本、下に核。扇・柱・全方向・帯を順に全部。体力 5。
 const BOSS_ID := 1000  # 出来事の enemy に入れるボスの番号(コースの敵の id はこれと重ならない)
 const BOSS := {
 	"boss_1": {"hp": 3, "hard": 3, "w": 280.0, "h": 150.0,
@@ -167,8 +173,38 @@ const BOSS := {
 		"first_rest": 240, "rest": 150, "rest_angry": 90,
 		"fan_tele": 60, "fan_ticks": 20, "fan_count": 5, "fan_spread_deg": 40.0, "fan_speed": 380.0, "fan_life": 480,
 		"beam_tele": 72, "beam_ticks": 60, "beam_w": 90.0,
-		"stagger": 120, "core_shut": 60},
+		"stagger": 120, "core_shut": 60, "attacks": ["fan", "beam"], "shape": "box"},
+	"boss_2": {"hp": 4, "hard": 3, "w": 220.0, "h": 200.0,
+		"anchors": [[-110.0, -100.0], [110.0, -100.0]],
+		"core": [0.0, 110.0], "core_r": 36.0,
+		"amp_x": 380.0, "amp_y": 70.0, "period_x": 640.0, "period_y": 320.0, "phase_y_deg": 90.0, "rot_amp_deg": -18.0,
+		"angry_hp": 2, "angry_speed": 1.5,
+		"first_rest": 240, "rest": 150, "rest_angry": 100,
+		"ring_tele": 66, "ring_ticks": 20, "ring_count": 8, "ring_speed": 300.0, "ring_life": 420,
+		"beam_tele": 72, "beam_ticks": 60, "beam_w": 100.0,
+		"stagger": 120, "core_shut": 60, "attacks": ["ring", "beam"], "shape": "bell"},
+	"boss_3": {"hp": 4, "hard": 3, "w": 300.0, "h": 300.0,
+		"anchors": [[0.0, -150.0], [130.0, 75.0], [-130.0, 75.0]],
+		"core": [0.0, 0.0], "core_r": 40.0,
+		"amp_x": 260.0, "amp_y": 40.0, "period_x": 900.0, "period_y": 450.0, "rot_speed_deg": 0.25,
+		"angry_hp": 2, "angry_speed": 1.5,
+		"first_rest": 240, "rest": 160, "rest_angry": 100,
+		"sweep_tele": 84, "sweep_ticks": 50, "sweep_h": 80.0,
+		"fan_tele": 60, "fan_ticks": 20, "fan_count": 5, "fan_spread_deg": 50.0, "fan_speed": 400.0, "fan_life": 480,
+		"stagger": 120, "core_shut": 60, "attacks": ["sweep", "fan"], "shape": "gear"},
+	"boss_4": {"hp": 5, "hard": 3, "w": 340.0, "h": 170.0,
+		"anchors": [[-170.0, -110.0], [0.0, -130.0], [170.0, -110.0]],
+		"core": [0.0, 120.0], "core_r": 36.0,
+		"amp_x": 460.0, "amp_y": 70.0, "period_x": 600.0, "period_y": 300.0, "rot_amp_deg": 10.0,
+		"angry_hp": 2, "angry_speed": 1.5,
+		"first_rest": 200, "rest": 130, "rest_angry": 90,
+		"fan_tele": 60, "fan_ticks": 20, "fan_count": 7, "fan_spread_deg": 60.0, "fan_speed": 420.0, "fan_life": 480,
+		"beam_tele": 72, "beam_ticks": 60, "beam_w": 100.0,
+		"ring_tele": 66, "ring_ticks": 20, "ring_count": 10, "ring_speed": 320.0, "ring_life": 420,
+		"sweep_tele": 84, "sweep_ticks": 50, "sweep_h": 80.0,
+		"stagger": 120, "core_shut": 60, "attacks": ["fan", "beam", "ring", "sweep"], "shape": "box"},
 }
+const GUARD_UNDER_X := 120.0  # 区域のコースの guard は、横がこれ以内で刺せる距離の中に、上の杭がある所にだけ置く(面の検査)
 const GOAL_W := 80.0  # ゴールの当たりの箱(足元の点から上へ)
 const GOAL_H := 200.0
 
@@ -201,6 +237,9 @@ const SHAKE_ORDER := ["full", "half", "0"]  # 設定の画面で押すたびに�
 
 # 区域と保存・設定(§3・§9.10・FR-22)
 const AREAS := 4  # 区域の数(§3)。区域 2〜4 は Phase 4
+const BGM_PATH := "res://audio/bgm/area%d.wav"  # 区域ごとの曲(tools/gen_bgm.py が作る。git に入れない)
+const BGM_DB := 0.0  # 曲の音量(dB)。曲は合成の時に控えめにしてある。全体の音量は設定の音量(Master の母線)
+const GHOST_ALPHA := 0.35  # ゴースト(FR-27)の自分の絵の濃さ
 const DEFAULT_SFX := 0.8  # 効果音の音量 0〜1
 const SFX_STEP := 0.1
 const DEFAULT_CAMERA := 1.0  # カメラの引きの強さ 0〜1(調整値 CAMERA_ZOOM_STRENGTH を上書きする)

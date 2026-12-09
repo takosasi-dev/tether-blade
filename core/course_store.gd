@@ -10,11 +10,20 @@ const ROOMS := ["res://data/courses/tuning/1.json", "res://data/courses/tuning/2
 	"res://data/courses/enemies/grunt.json", "res://data/courses/enemies/flyer.json", "res://data/courses/enemies/guard.json",
 	"res://data/courses/enemies/gunner.json", "res://data/courses/enemies/brute.json", "res://data/courses/enemies/spiker.json"]
 const TUNING_ROOMS := 5  # ROOMS の最初の 5 つが動きの部屋(敵なし、FR-20)
-# 区域ごとのコース(§3: コース 6 + ボス 1)。区域 2〜4 は Phase 4 で足す。番号 1〜6 が普通のコース、7 がボス
+# 区域ごとのコース(§3: 区域 4 つ × コース 6 + ボス 1)。番号 1〜6 が普通のコース、7 がボス
 const AREA_COURSES := [
 	["res://data/courses/area1/1.json", "res://data/courses/area1/2.json", "res://data/courses/area1/3.json",
 		"res://data/courses/area1/4.json", "res://data/courses/area1/5.json", "res://data/courses/area1/6.json",
 		"res://data/courses/area1/boss.json"],
+	["res://data/courses/area2/1.json", "res://data/courses/area2/2.json", "res://data/courses/area2/3.json",
+		"res://data/courses/area2/4.json", "res://data/courses/area2/5.json", "res://data/courses/area2/6.json",
+		"res://data/courses/area2/boss.json"],
+	["res://data/courses/area3/1.json", "res://data/courses/area3/2.json", "res://data/courses/area3/3.json",
+		"res://data/courses/area3/4.json", "res://data/courses/area3/5.json", "res://data/courses/area3/6.json",
+		"res://data/courses/area3/boss.json"],
+	["res://data/courses/area4/1.json", "res://data/courses/area4/2.json", "res://data/courses/area4/3.json",
+		"res://data/courses/area4/4.json", "res://data/courses/area4/5.json", "res://data/courses/area4/6.json",
+		"res://data/courses/area4/boss.json"],
 ]
 const COURSES_PER_AREA := 6
 const MAX_HEIGHT := 1440  # §9.8: 2 画面分まで
@@ -38,6 +47,11 @@ static func load_room(n: int) -> Dictionary:
 ## 区域 area のコース n(1〜6、7 がボス)があるか。
 static func has_course(area: int, n: int) -> bool:
 	return area >= 1 and area <= AREA_COURSES.size() and n >= 1 and n <= AREA_COURSES[area - 1].size()
+
+
+## 区域のコースの json の中身(ゴーストの印に使う。無ければ空)。
+static func course_text(area: int, n: int) -> String:
+	return FileAccess.get_file_as_string(AREA_COURSES[area - 1][n - 1]) if has_course(area, n) else ""
 
 
 ## 区域のコースを、刺せる距離の見積つきで読む。{course, errors}
@@ -138,6 +152,12 @@ static func validate(doc: Dictionary, check_reach: bool, reach: float) -> Array:
 		e.append("評価の欄(s_ticks・a_ticks・s_cuts)が無い")
 	elif int(g["s_ticks"]) <= 0 or int(g["s_ticks"]) > int(g["a_ticks"]) or int(g["s_cuts"]) < 0:
 		e.append("評価の値が変: %s" % [g])
+	if check_reach:  # 区域のコースだけ: guard は杭の下(振りの途中)にだけ置く(2026-12-09 の決定。段 2 = 700 は走って跳ぶだけで届くため)
+		for en: Variant in doc["enemies"]:
+			if typeof(en) == TYPE_DICTIONARY and str(en.get("kind")) == "guard" and en.get("pos") is Array and en["pos"].size() == 2:
+				var gp := Vector2(en["pos"][0], en["pos"][1])
+				if not points.any(func(p: Vector2) -> bool: return absf(p.x - gp.x) <= B.GUARD_UNDER_X and p.y < gp.y and p.distance_to(gp) <= reach):
+					e.append("guard %d が杭の下にない(横 %d px・刺せる距離の中)" % [int(en["id"]), int(B.GUARD_UNDER_X)])
 	if check_reach and points.size() > 1:
 		for i in points.size():
 			if _floor_below(points[i], solids):

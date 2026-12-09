@@ -1,5 +1,5 @@
-# コースの画面: core を経った時間ぶん step し、snapshot を描く(自分の絵・糸・尾・敵・ボス・カメラ・揺れと白い光・音・HUD)。
-# 入力は InputMap の動作名から作り、マウスの位置は自分からの向きに直して渡す(§9.1)。始めた時・一時停止から戻った時に押されていたボタンは、離すまで渡さない。
+# コースの画面: core を経った時間ぶん step し、snapshot を描く(自分の絵・糸・尾・敵・ボス・カメラ・揺れと白い光・音と区域の曲・HUD)。
+# 入力は動作名から作りマウスは自分からの向きに直す(§9.1)。始めた時・一時停止から戻った時に押されていたボタンは離すまで渡さない。走りを記録し、残っていた一番速い走り(FR-27)を 2 つめの world で再生して半透明で描く。
 # 済んだら finished、Esc・Start で pause_requested。bot(--smoke)か feed(入力の列)があれば自分で遊ぶ。調整画面と開発の部屋はデバッグの exe だけ(INV-5)。
 extends Node2D
 
@@ -20,6 +20,7 @@ const InputSetup := preload("res://ui/input_setup.gd")
 const Sfx := preload("res://ui/sfx.gd")
 const TuningPanel := preload("res://ui/tuning_panel.gd")
 const Fx := preload("res://ui/fx.gd")
+const Ghost := preload("res://core/ghost.gd")
 
 const HOLD_BUTTONS := ["tether", "slash", "jump"]
 
@@ -38,6 +39,17 @@ var layer: CanvasLayer
 var hud: Label
 var boss_label: Label
 var sfx: Sfx
+var bgm: AudioStreamPlayer  # 区域の曲(FR-26)。開発の部屋では鳴らさない
+var area := 0  # 区域(曲を選ぶ。main が add_child の前に入れる)。開発の部屋は 0
+var recorder: Ghost = null  # 今の走りの入力の記録(FR-27。区域のコースだけ)
+var ghost_sig := ""  # このコースのゴーストの印(main が入れる)
+var ghost_inputs: Array = []  # 残っていた一番速い走りの入力の列(main が入れる。無ければ空)
+var ghost_world: World = null  # ゴーストを再生する 2 つめの world(自分の姿だけ半透明で描く)
+var ghost_at := 0
+var ghost_on := true  # 設定(FR-27: 設定で消せる)
+var ghost_body: Node2D
+var ghost_actor: Actor
+var ghost_rope: Line2D
 var panel: TuningPanel = null
 var fx := Fx.new()
 var clear_label: Label
@@ -61,6 +73,17 @@ func _ready() -> void:
 	trail.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	trail.end_cap_mode = Line2D.LINE_CAP_ROUND
 	add_child(trail)
+	ghost_rope = Line2D.new()
+	ghost_rope.width = 3.0
+	ghost_rope.default_color = Color(Kit.ROPE, B.GHOST_ALPHA)
+	add_child(ghost_rope)
+	ghost_body = Node2D.new()
+	ghost_body.modulate = Color(1, 1, 1, B.GHOST_ALPHA)
+	ghost_body.visible = false
+	add_child(ghost_body)
+	ghost_actor = Actor.new()
+	ghost_actor.position = Vector2(0, B.PLAYER_H / 2)
+	ghost_body.add_child(ghost_actor)
 	body = Node2D.new()
 	add_child(body)
 	actor = Actor.new()
@@ -81,16 +104,38 @@ func _ready() -> void:
 	help.text = S.HELP + (S.HELP_DEV if OS.is_debug_build() else "")
 	sfx = Sfx.new()
 	add_child(sfx)
+	bgm = AudioStreamPlayer.new()
+	bgm.volume_db = B.BGM_DB
+	add_child(bgm)
+	if area > 0:
+		bgm.stream = load_bgm(area)
+		if bgm.stream != null:
+			bgm.play()
 	var sheet := Sprites.load_sheet("player")
 	if sheet.is_empty():
 		hud.text = S.SHEET_MISSING
 	else:
 		actor.setup(sheet, "stand", 1)
+		ghost_actor.setup(sheet, "stand", 1)
 	hold_pressed()
 	if course_data.is_empty():
 		load_room(1)
 	else:
 		_start(course_data)
+
+
+## 区域 a の曲(audio/bgm/area<a>.wav)を頭から尻まで繰り返す形で読む。無ければ null(曲なしで続ける)。
+## WAV は繰り返しの印を持たないので、読んだ後に繰り返しを付ける(継ぎ目は tools/gen_bgm.py が 0 近くにしている)。
+static func load_bgm(a: int) -> AudioStreamWAV:
+	var path := B.BGM_PATH % a
+	if not ResourceLoader.exists(path):
+		return null
+	var s := load(path) as AudioStreamWAV
+	if s != null:
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_begin = 0
+		s.loop_end = roundi(s.get_length() * s.mix_rate)
+	return s
 
 
 ## いま押されているボタンを、離すまで渡さない(メニューを押した左クリックが「刺す」に、Space が「跳ぶ」に漏れない)。
@@ -120,6 +165,9 @@ func restart() -> void:
 func _start(c: Dictionary) -> void:
 	world = World.new(c, 1)
 	world.set_tuning(tuning)
+	recorder = Ghost.new() if room == 0 else null
+	ghost_world = World.new(c, 1) if room == 0 and not ghost_inputs.is_empty() else null  # 調整値は既定(印が既定の値で取った物だけ読む)
+	ghost_at = 0
 	view.course = world.course
 	view.tuning = tuning
 	view.cut_lines.clear()
@@ -141,6 +189,7 @@ func apply_settings(st: Dictionary) -> void:
 	settings = st.duplicate()
 	fx.shake_scale = float(B.SHAKE_LEVELS.get(st["shake"], 1.0))
 	fx.flash_on = bool(st["flash"])
+	ghost_on = bool(st.get("ghost", true))
 	tuning["CAMERA_ZOOM_STRENGTH"] = float(st["camera"])
 	_on_tuning(tuning)
 
@@ -155,8 +204,7 @@ func _process(delta: float) -> void:
 		var inp := _read_input()
 		while _acc >= B.DT:
 			_acc -= B.DT
-			world.step(inp)
-			_handle(world.events())
+			step_once(inp)
 	if world.state() == "clear" and not _sent and room == 0:  # 済んだら「ゴール」を少し見せてから結果へ(bot はすぐ)。開発の部屋は R でやり直すだけ(保存しない)
 		if _clear_wait < 0.0:
 			_clear_wait = 0.0 if bot != null else B.CLEAR_HOLD_SECONDS
@@ -183,8 +231,19 @@ func _auto_frame() -> void:
 				return
 			inp = feed[feed_at]
 			feed_at += 1
-		world.step(inp)
-		_handle(world.events())
+		step_once(inp)
+
+
+## 1 tick 進める: 入力を記録し(記録と同じ値を world に渡す)、ゴーストも同じ tick だけ進める。
+func step_once(inp: Dictionary) -> void:
+	if world.state() != "play":  # 済んだ後は進めない(ゴールを見せる間に記録が伸びない)
+		return
+	world.step(recorder.push(inp, world.press_pending()) if recorder != null else inp)
+	_handle(world.events())
+	if ghost_world != null and ghost_at < ghost_inputs.size():
+		ghost_world.step(ghost_inputs[ghost_at])
+		ghost_world.events()
+		ghost_at += 1
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -319,6 +378,7 @@ func _show(delta: float) -> void:
 		for a: Dictionary in snap["anchors"]:
 			if a["id"] == snap["rope"]["anchor_id"]:
 				body.rotation = (a["pos"] - pos).angle() + PI / 2  # 絵の上が杭を向く
+	_show_ghost()
 	var invuln: int = p["invuln"]
 	actor.visible = invuln <= 0 or (Time.get_ticks_msec() / B.HURT_BLINK_MS) % 2 == 0
 	if actor.sprite_frames != null:
@@ -345,9 +405,31 @@ func _show(delta: float) -> void:
 	var name_text: String = S.ROOM_NAMES[room - 1] if room > 0 else S.result_title(world.course["id"])
 	hud.text = S.HUD % [name_text, p["hp"], int(p["vel"].length()), tier, world.cuts, S.time_text(world.tick, B.TICK_HZ), rope]
 	var bs: Variant = snap["boss"]
-	boss_label.text = "" if bs == null else S.BOSS_HP % S.BOSS_HP_MARK.repeat(int(bs["hp"]))
+	boss_label.text = "" if bs == null else S.BOSS_HP % [S.BOSS_NAMES[bs["kind"]], S.BOSS_HP_MARK.repeat(int(bs["hp"]))]
 	var r := world.result
 	clear_label.text = "" if r.is_empty() else (S.BOSS_DOWN if bs != null else S.CLEAR) % r["grade"]
+
+
+## ゴーストの自分の姿と糸(半透明)。設定で消した時・ゴーストが済んだ後は描かない。
+func _show_ghost() -> void:
+	var on := ghost_on and ghost_world != null and ghost_world.state() == "play"
+	ghost_body.visible = on
+	ghost_rope.clear_points()
+	if not on:
+		return
+	var g := ghost_world.snapshot()
+	var gp: Dictionary = g["player"]
+	ghost_body.position = gp["pos"]
+	ghost_body.rotation = 0.0
+	for a: Dictionary in g["anchors"]:
+		if a["id"] == g["rope"]["anchor_id"]:
+			ghost_rope.add_point(a["pos"])
+			ghost_rope.add_point(RoomView.hand_point(gp["pos"], a["pos"]))
+			if gp["anim"] == "swing":
+				ghost_body.rotation = (a["pos"] - gp["pos"]).angle() + PI / 2
+	if ghost_actor.sprite_frames != null:
+		var anim: String = gp["anim"]
+		ghost_actor.show_anim(anim, gp["facing"], (0 if gp["vel"].y < 0.0 else 1) if anim == "jump" else -1)
 
 
 func _view_size() -> Vector2:

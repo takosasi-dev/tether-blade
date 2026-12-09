@@ -1,5 +1,6 @@
-# ボス(§9.6 の boss_1・FR-12): 体に杭(動くと杭も動く)と弱点。弱点に段 3 で触れると削れ、足りなければ跳ね返す(D-5)。
-# 攻撃は全部 予兆(最短 TELEGRAPH_MIN_TICKS)→ 攻撃 → 休み。形・動き・攻撃の値は balance.gd の BOSS[種類]。乱数は使わない(自分の時計の sin)。
+# ボス(§9.6 の boss_1〜4・FR-12): 体に杭(動く・傾く・回ると杭も動く)と弱点。弱点に段 3 で触れると削れ、足りなければ跳ね返す(D-5)。
+# 攻撃は BOSS[種類].attacks の順にくり返し、全部 予兆(最短 TELEGRAPH_MIN_TICKS)→ 攻撃 → 休み。fan・ring は弾(動きながら)、
+# beam(真下の柱)・sweep(横一文字の帯)は止まって撃つ。形・動き・攻撃の値は balance.gd の BOSS[種類]。乱数は使わない(自分の時計の sin)。
 # 自分の位置と速さは mover のメソッドだけで変える(INV-2)。杭は毎 tick 新しい配列で返す(world が固定の杭と合わせて使う)。
 extends RefCounted
 
@@ -12,10 +13,11 @@ var pos: Vector2
 var hp: int
 var anchor_ids: Array  # 体の杭の id(json。固定の杭と重ならない)
 var state := "idle"  # idle(動いて休む)・tele(予兆)・attack・stagger(削られてひるむ)・down(倒れた)
-var attack := ""  # 今の攻撃: fan(弾の扇)・beam(弱点から真下への柱)
+var attack := ""  # 今の攻撃: fan(弾の扇)・ring(全方向の弾)・beam(弱点から真下への柱)・sweep(弱点の高さの横一文字の帯)
 var timer := 0  # 今の state の残りの tick
 var clock := 0.0  # 動きの時計(止まっている間は進めない)
-var turn := 0  # 攻撃した回数(fan と beam を交互に)
+var turn := 0  # 攻撃した回数(attacks の順にくり返す)
+var rot := 0.0  # 体の傾き(ラジアン。杭と弱点の位置も一緒に回る)
 var aim := Vector2.DOWN  # fan の真ん中の向き(予兆の始めに決める)
 var core_shut := 0  # 削った後、弱点が閉じている残りの tick
 var touching := false  # 前の tick に弱点と体が重なっていた(跳ね返しを触れ始めの 1 回にする)
@@ -46,12 +48,17 @@ func anchors() -> Array:
 		return out
 	var offs: Array = spec()["anchors"]
 	for i in offs.size():
-		out.append({"id": int(anchor_ids[i]), "pos": pos + Vector2(offs[i][0], offs[i][1])})
+		out.append({"id": int(anchor_ids[i]), "pos": pos + _off(offs[i])})
 	return out
 
 
+## 体の真ん中からのずれ(json の形のまま)を、今の傾きで回す。
+func _off(v: Array) -> Vector2:
+	return Vector2(v[0], v[1]).rotated(rot)
+
+
 func core_pos() -> Vector2:
-	return pos + Vector2(spec()["core"][0], spec()["core"][1])
+	return pos + _off(spec()["core"])
 
 
 func core_open() -> bool:
@@ -61,6 +68,9 @@ func core_open() -> bool:
 ## 体力が angry_hp 以下なら、速く動いて休みが短い。
 func angry() -> bool:
 	return hp <= int(spec()["angry_hp"])
+
+
+const MOVING_ATTACKS := ["fan", "ring"]  # 撃ちながら動く攻撃(ほかは止まって撃つ)
 
 
 static func tele_ticks(c: Dictionary, which: String, t: Dictionary) -> int:
@@ -73,15 +83,19 @@ func step(me: Rect2, t: Dictionary, bullets: Array, out: Array) -> void:
 		return
 	var c := spec()
 	core_shut = maxi(0, core_shut - 1)
-	if state == "idle" or (state != "stagger" and attack == "fan"):  # 柱の予兆と柱の間・ひるみの間は止まる
+	if state == "idle" or (state != "stagger" and attack in MOVING_ATTACKS):  # 柱・帯の予兆と攻撃の間・ひるみの間は止まる
 		clock += float(c["angry_speed"]) if angry() else 1.0
-		pos = home + Vector2(c["amp_x"] * sin(TAU * clock / float(c["period_x"])), c["amp_y"] * sin(TAU * clock / float(c["period_y"])))
+		var phase := TAU * clock / float(c["period_x"])
+		pos = home + Vector2(c["amp_x"] * sin(phase),
+			c["amp_y"] * sin(TAU * clock / float(c["period_y"]) + deg_to_rad(c.get("phase_y_deg", 0.0))))
+		rot = deg_to_rad(c.get("rot_amp_deg", 0.0)) * sin(phase) + deg_to_rad(c.get("rot_speed_deg", 0.0)) * clock
 	timer -= 1
 	if timer > 0:
 		return
 	match state:
 		"idle":
-			attack = "fan" if turn % 2 == 0 else "beam"
+			var list: Array = c["attacks"]
+			attack = list[turn % list.size()]
 			turn += 1
 			aim = (me.get_center() - core_pos()).normalized()
 			_go("tele", tele_ticks(c, attack, t))
@@ -93,6 +107,12 @@ func step(me: Rect2, t: Dictionary, bullets: Array, out: Array) -> void:
 				for i in n:
 					var a := deg_to_rad(c["fan_spread_deg"]) * (i - (n - 1) / 2.0) / maxf(1.0, (n - 1) / 2.0)
 					bullets.append({"pos": core_pos(), "vel": aim.rotated(a) * c["fan_speed"], "life": int(c["fan_life"])})
+				out.append({"type": "shot", "enemy": B.BOSS_ID})
+			elif attack == "ring":
+				var n: int = c["ring_count"]
+				for i in n:  # 回すたびに半分ずらす(同じ隙間に居続けられない)
+					var dir := Vector2.RIGHT.rotated(TAU * (i + 0.5 * (turn % 2)) / n)
+					bullets.append({"pos": core_pos(), "vel": dir * c["ring_speed"], "life": int(c["ring_life"])})
 				out.append({"type": "shot", "enemy": B.BOSS_ID})
 		"attack", "stagger":
 			attack = ""
@@ -111,8 +131,22 @@ func beam_rect(height: float) -> Rect2:
 	return Rect2(core.x - c["beam_w"] / 2.0, core.y, c["beam_w"], height - core.y)
 
 
-func attack_hits(me: Rect2, height: float) -> bool:
-	return alive() and state == "attack" and attack == "beam" and beam_rect(height).intersects(me)
+## 帯の当たり(弱点の高さで、部屋の端から端まで)。上か下へ逃げる。
+func sweep_rect(width: float) -> Rect2:
+	var h: float = spec()["sweep_h"]
+	return Rect2(0.0, core_pos().y - h / 2.0, width, h)
+
+
+## room は部屋の大きさ(0, 0, 幅, 高さ)。
+func attack_hits(me: Rect2, room: Rect2) -> bool:
+	if not alive() or state != "attack":
+		return false
+	match attack:
+		"beam":
+			return beam_rect(room.size.y).intersects(me)
+		"sweep":
+			return sweep_rect(room.size.x).intersects(me)
+	return false
 
 
 ## 弱点に触れた時。段 3 なら削り(倒れたら down)、足りなければ触れ始めの 1 回だけ跳ね返す。閉じている間は素通り。返すのはヒットストップ。
@@ -143,5 +177,5 @@ func touch(mover: RefCounted, t: Dictionary, out: Array) -> int:
 
 
 func snap() -> Dictionary:
-	return {"kind": kind, "pos": pos, "hp": hp, "state": state, "attack": attack, "timer": timer, "aim": aim,
+	return {"kind": kind, "pos": pos, "rot": rot, "hp": hp, "state": state, "attack": attack, "timer": timer, "aim": aim,
 		"core": core_pos(), "core_open": core_open()}

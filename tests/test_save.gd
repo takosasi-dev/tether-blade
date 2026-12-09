@@ -54,7 +54,7 @@ func test_bad_values_fall_back_one_by_one() -> bool:
 	ok(not s.broken, "形は読める")
 	eq(s.areas_open(), B.AREAS, "区域は上限まで")
 	eq(s.data["courses"].keys(), ["1-2"], "知らない評価の記録は捨てる(C は無い)")
-	eq(s.settings(), {"sfx": 1.0, "shake": "full", "flash": true, "camera": 0.0}, "変な設定は既定に戻す(音量と引きは範囲に切る)")
+	eq(s.settings(), {"sfx": 1.0, "shake": "full", "flash": true, "camera": 0.0, "ghost": true}, "変な設定は既定に戻す(音量と引きは範囲に切る)")
 	eq(s.keymap(), {"jump": 75}, "知らない動作と変な値は捨てる")
 	_clean()
 	return true
@@ -96,7 +96,7 @@ func test_settings_and_keys_persist() -> bool:
 	s.set_setting("camera", 0.0)
 	s.set_key("jump", KEY_K)
 	var t := Save.new(PATH)
-	eq(t.settings(), {"sfx": 0.3, "shake": "0", "flash": false, "camera": 0.0}, "設定が残る")
+	eq(t.settings(), {"sfx": 0.3, "shake": "0", "flash": false, "camera": 0.0, "ghost": true}, "設定が残る")
 	eq(t.keymap(), {"jump": KEY_K}, "割り当てが残る")
 	t.reset_keys()
 	eq(Save.new(PATH).keymap(), {}, "初期に戻す")
